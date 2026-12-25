@@ -1,0 +1,141 @@
+"""Ripple's single-turn API. Lesson memory stays in the browser."""
+import base64
+import json
+import logging
+import os
+import re
+import time
+from collections import Counter
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from threading import Lock
+
+from sarvamai import SarvamAI
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = json.loads((ROOT / "public/voices.json").read_text(encoding="utf-8"))
+PROMPT = Path(__file__).with_name("lesson.txt").read_text(encoding="utf-8")
+LANGUAGES = set(CONFIG["cast"]) | {"ml-IN", "od-IN"}
+LIMITS = Counter()
+LOCK = Lock()
+MARKUP = re.compile(r"</?[a-z]+>|\[[A-Z]+\]", re.I)
+
+
+def allowed(ip):
+    minute = int(time.time() // 60)
+    with LOCK:
+        if LIMITS["minute"] != minute:
+            LIMITS.clear()
+            LIMITS["minute"] = minute
+        LIMITS[ip] += 1
+        return LIMITS[ip] <= 45
+
+
+def teach(client, data, language, style):
+    history = data.get("history")
+    if not isinstance(history, list) or not history or len(json.dumps(data, ensure_ascii=False)) > 24000:
+        raise ValueError("Please shorten your question.")
+    system = (
+        PROMPT + "\nTeaching style: " + style["direction"]
+        + "\nWrite as you would speak, with natural pauses. Never print stage directions. "
+        "Use native scripts for Indian words even when mixing languages. Follow the learner's feedback."
+        + "\nLanguage: " + language
+        + "\nLearner context: " + json.dumps(data.get("memories", {}), ensure_ascii=False)[:3500]
+    )
+    messages = [{"role": "system", "content": system}]
+    for item in history[-14:]:
+        if not isinstance(item, dict) or not isinstance(item.get("content"), str):
+            raise ValueError("Invalid lesson turn.")
+        role = "assistant" if item.get("role") == "assistant" else "user"
+        messages.append({"role": role, "content": item["content"][:900]})
+    reply = client.chat.completions(
+        model="sarvam-105b", messages=messages, max_tokens=900,
+        response_format={"type": "json_object"},
+        request_options={"additional_body_parameters": {"chat_template_kwargs": {"enable_thinking": False}}},
+    )
+    raw = reply.choices[0].message.content or ""
+    turn = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+    turn["speech"] = MARKUP.sub("", turn["speech"]).strip()
+    if not 0 < len(turn["speech"]) <= 900:
+        raise RuntimeError("Empty or oversized lesson")
+    topic = turn.get("topic")
+    if topic and not (turn.get("memory") or {}).get("question") and turn.get("action") != "review":
+        turn["memory"] = {
+            "concept": topic,
+            "question": f"Can you explain {topic} with a different example?",
+            "answer": turn["speech"],
+            "mastered": False,
+        }
+    return turn
+
+
+def synthesise(client, data, language):
+    voices = CONFIG["cast"].get(language, CONFIG["cast"]["en-IN"])
+    speaker = data.get("speaker")
+    if speaker not in voices:
+        speaker = voices[0]
+    tone = data.get("tone")
+    cue = f"<{tone}>" if tone in ("happy", "confused", "whisper") else ""
+    text = MARKUP.sub("", data["speech"]).strip()
+    if not text or len(text) + len(cue) > 500:
+        raise ValueError("Please shorten the clip.")
+    result = client.text_to_speech.convert(
+        model=os.environ["SARVAM_TTS_MODEL"], language_code=language,
+        speaker=speaker, text=cue + text, pace=0.85 if data.get("pace") == 0.85 else 1.0,
+    )
+    if getattr(result, "warnings", None):
+        logging.warning("Speech warning on request %s", getattr(result, "request_id", "unknown"))
+    return {"audio": result.audios[0]}
+
+
+def respond(client, data):
+    language = data.get("language", "en-IN")
+    if language not in LANGUAGES:
+        language = "en-IN"
+    op = data.get("op")
+    audio = data.get("audio")
+    if op == "listen" and isinstance(audio, str) and 0 < len(audio) < 2900000:
+        result = client.speech_to_text.transcribe(
+            file=("turn.wav", base64.b64decode(audio, validate=True), "audio/wav"),
+            model="saaras:v3", mode="codemix", language_code="unknown",
+        )
+        return {"text": result.transcript or ""}
+    if op == "speak" and isinstance(data.get("speech"), str):
+        return synthesise(client, data, language)
+    if op == "think":
+        styles = CONFIG["personalities"]
+        style = styles.get(data.get("persona"), styles["storyteller"])
+        return teach(client, data, language, style)
+    raise ValueError("Invalid lesson request.")
+
+
+class handler(BaseHTTPRequestHandler):
+    def reply(self, status, result):
+        payload = json.dumps(result, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self):
+        if not allowed(self.headers.get("x-real-ip", self.client_address[0])):
+            return self.reply(429, {"error": "Pause and try again in a minute."})
+        if not os.getenv("SARVAM_API_KEY") or not os.getenv("SARVAM_TTS_MODEL"):
+            return self.reply(503, {"error": "Voice configuration is incomplete."})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 3000000:
+                raise ValueError("Please shorten your request.")
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError("Invalid request.")
+            client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"], timeout=65)
+            result = respond(client, data)
+        except (ValueError, TypeError):
+            return self.reply(400, {"error": "Please retry with a shorter question."})
+        except Exception as error:
+            logging.error("Tutor failed: %s %s", type(error).__name__, getattr(error, "status_code", ""))
+            return self.reply(502, {"error": "Tutor connection interrupted. Please retry."})
+        self.reply(200, result)

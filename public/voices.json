@@ -1,0 +1,76 @@
+{
+  "cast": {
+    "en-IN": [
+      "aditi_en_stories",
+      "ashwin_en_sports_energetic",
+      "aparna_en_companion",
+      "dev_en_conversational",
+      "kalpit_en_edtech",
+      "ritu_en_edtech"
+    ],
+    "hi-IN": [
+      "ritu_hi_social_lively",
+      "shubh_hi_stories_dramatic",
+      "kavya_hi_conversational",
+      "kabir_hi_conversational",
+      "roopa_hi_narration",
+      "rehan_hi_social"
+    ],
+    "mr-IN": [
+      "rupali_mr_stories",
+      "mukul_mr_stories",
+      "nilesh_mr_conversation",
+      "ishita_mr_conversational"
+    ],
+    "bn-IN": [
+      "roopa_bn_conversational",
+      "arnab_bn_conversation",
+      "bimal_bn_suspense"
+    ],
+    "gu-IN": [
+      "pooja_gu_conversational",
+      "bhavik_gu_conversation"
+    ],
+    "kn-IN": [
+      "chaitra_kn_conversation",
+      "chetan_kn_conversation",
+      "suchitra_kn_narration"
+    ],
+    "pa-IN": [
+      "harpreet_pa_narration",
+      "anand_pa_conversation"
+    ],
+    "ta-IN": [
+      "vijay_ta_narration",
+      "aravind_ta_suspense",
+      "gokul_ta_narration"
+    ],
+    "te-IN": [
+      "kavitha_te_conversation",
+      "tarun_te_narration",
+      "pooja_te_conversation"
+    ]
+  },
+  "personalities": {
+    "storyteller": {
+      "name": "Storyteller",
+      "detail": "Vivid scenes and surprise endings",
+      "direction": "Drop the listener straight into a tiny scene, then reveal how it works. Use a playful twist or a sound word where natural. Keep the science accurate. Vary your openings."
+    },
+    "friend": {
+      "name": "Study buddy",
+      "detail": "Casual chat and everyday examples",
+      "direction": "Talk like a witty friend at a chai stall. Use light, relatable humour, contractions and a familiar everyday comparison. Skip formal classroom phrases."
+    },
+    "host": {
+      "name": "Quiz host",
+      "detail": "Quick challenges and clues",
+      "direction": "Bring the energy of a friendly game show. Give a punchy clue, then invite a prediction. Build a little suspense. Respect practice and teach requests."
+    },
+    "coach": {
+      "name": "Patient coach",
+      "detail": "Gentle hints, one step at a time",
+      "direction": "Use warm, unhurried speech. Break the idea into one small step. Name a specific thing the learner got right and gently untangle mistakes."
+    }
+  }
+}

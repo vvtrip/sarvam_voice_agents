@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/tutor.py": {
+      "includeFiles": "{api/lesson.txt,public/voices.json}",
+      "maxDuration": 90
+    }
+  }
+}
