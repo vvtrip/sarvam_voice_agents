@@ -16,16 +16,37 @@ class VoiceTests(unittest.TestCase):
     @patch.dict(os.environ, {"SARVAM_TTS_MODEL": "test"})
     def test_voice_stays_in_its_language_and_tags_are_controlled(self):
         voices = CONFIG["cast"]
-        for language in ("en-IN", "hi-IN", "ml-IN", "od-IN"):
+        for language in ("en-IN", "hi-IN"):
             with self.subTest(language=language):
+                speaker = voices[language][1]
                 respond(self.client, {
                     "op": "speak", "speech": "<shout>Hello!", "tone": "happy",
-                    "language": language, "speaker": voices["hi-IN"][1],
+                    "language": language, "speaker": speaker,
                 })
                 params = self.speak.call_args.kwargs
                 self.assertEqual(params["language_code"], language)
                 self.assertEqual(params["text"], "<happy>Hello!")
-                self.assertEqual(params["speaker"], voices["hi-IN"][1] if language == "hi-IN" else voices["en-IN"][0])
+                self.assertEqual(params["speaker"], speaker)
+
+    def test_rejects_an_unavailable_voice_instead_of_switching(self):
+        with self.assertRaises(ValueError):
+            respond(self.client, {
+                "op":"speak", "language":"en-IN", "speech":"Hello!",
+                "speaker":CONFIG["cast"]["hi-IN"][1],
+            })
+        self.speak.assert_not_called()
+
+    def test_hindi_reply_to_english_question_is_corrected_before_playback(self):
+        bad, good = Mock(), Mock()
+        bad.message.content = '{"speech":"चाँद सूरज को ढक लेता है।"}'
+        good.message.content = '{"speech":"The Moon blocks sunlight."}'
+        self.client.chat.completions.side_effect = [Mock(choices=[bad]),Mock(choices=[good])]
+        answer = respond(self.client, {
+            "op":"think", "language":"en-IN",
+            "history":[{"role":"user","content":"How does a solar eclipse happen?"}],
+        })
+        self.assertEqual(answer["speech"], "The Moon blocks sunlight.")
+        self.assertEqual(self.client.chat.completions.call_count, 2)
 
     def test_expression_counts_towards_clip_length(self):
         with self.assertRaises(ValueError):

@@ -20,7 +20,9 @@ const sample=new Audio()
 let previewRequest
 function currentVoice(){
   const options=cast[saved.language] || cast['en-IN']
-  return options.includes(saved.voices[saved.language]) ? saved.voices[saved.language] : options[0]
+  const preferred=saved.voices[saved.language]
+  if(preferred && options.includes(preferred))return preferred
+  return saved.language==='en-IN' ? options[1] : options[0]
 }
 function setRate(audio){
   audio.preservesPitch=true
@@ -92,6 +94,7 @@ function showVoices(){
     ui('speaker').add(new Option(label,id))
   }
   ui('speaker').value=currentVoice()
+  ui('cast').textContent=ui('speaker').selectedOptions[0].text.split(' · ')[0]
   ui('styleDetail').textContent=personalities[saved.persona].detail
 }
 function setupVoice(){
@@ -105,6 +108,7 @@ function setupVoice(){
 ui('cast').onclick=()=>ui('settings').click()
 ui('speed').onclick=()=>changeSpeed(speeds[(speeds.indexOf(saved.pace)+1)%speeds.length])
 changeSpeed(saved.pace)
+ui('cast').textContent=currentVoice().split('_')[0].replace(/^./,c=>c.toUpperCase())
 
 function persist(){localStorage.setItem('ripple-v1',JSON.stringify(saved))}
 function state(label,hint=''){
@@ -170,13 +174,13 @@ function clipsFor(speech){
   const cut=boundary>speech.length-480?boundary:470
   return [speech.slice(0,cut),speech.slice(cut).trim()]
 }
-async function say(speech,id){
+async function say(speech,id,language=saved.language,speaker=currentVoice()){
   const started=performance.now()
-  const language=saved.language, speaker=currentVoice(), tone=delivery()
+  const tone=delivery()
   state('Preparing voice','You can interrupt anytime')
   try{
     const [opening,rest]=clipsFor(speech)
-    const result=await api('speak',{speech:opening,speaker,tone})
+    const result=await api('speak',{speech:opening,language,speaker,tone})
     if(id!==ticket)return
     async function playClip(clip,final){
       if(id!==ticket)return
@@ -203,7 +207,7 @@ async function say(speech,id){
       try{await playClip(next,done)}catch{done()}
     }
     const playing=playClip(result,rest?continueReply:done)
-    if(rest)tail=api('speak',{speech:rest,speaker,tone}).catch(()=>null)
+    if(rest)tail=api('speak',{speech:rest,language,speaker,tone}).catch(()=>null)
     await playing
     if(id!==ticket)return
     lastSample={language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
@@ -222,6 +226,7 @@ function remember(card){
 async function ask(text,asrMs=0){
   if(!text.trim())return
   const id=cancel()
+  const language=saved.language, speaker=currentVoice()
   const thoughtStart=performance.now()
   timings={asrMs}
   document.body.classList.add('session')
@@ -230,7 +235,7 @@ async function ask(text,asrMs=0){
   state('Thinking','Working through your question…')
   try{
     const cards=saved.remember ? saved.cards.slice().sort((a,b)=>a.due-b.due).slice(0,5).map(c=>({...c,due:c.due<=Date.now()})) : []
-    const turn=await api('think',{history:history.slice(-14),memories:{cards,reviewed}})
+    const turn=await api('think',{language,speaker,history:history.slice(-14),memories:{cards,reviewed}})
     if(id!==ticket)return
     if(turn.action==='review')reviewed=true
     timings.thinkMs=Math.round(performance.now()-thoughtStart)
@@ -238,7 +243,7 @@ async function ask(text,asrMs=0){
     bubble('assistant',latest)
     remember(turn.memory)
     ui('replay').disabled=false
-    await say(latest,id)
+    await say(latest,id,language,speaker)
   }catch(e){failed(id,e)}
 }
 function endVoice(){
@@ -386,9 +391,9 @@ ui('settings').onclick=()=>{
   ui('lang').value=saved.language
   ui('pace').value=saved.pace
   ui('remember').checked=saved.remember
-  ui('panel').onchange=()=>{
+  ui('panel').onchange=event=>{
     stopSample()
-    if(ui('lang').value===saved.language)saved.voices[saved.language]=ui('speaker').value
+    if(event.target.id==='speaker')saved.voices[saved.language]=ui('speaker').value
     saved.language=ui('lang').value
     saved.persona=ui('persona').value
     saved.tone=ui('tone').value

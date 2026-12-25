@@ -31,6 +31,20 @@ def allowed(ip):
         return LIMITS[ip] <= 45
 
 
+class LanguageMismatch(RuntimeError):
+    """A model turn drifted out of the selected teaching language."""
+
+
+def selected_voice(data, language):
+    voices = CONFIG["cast"].get(language, CONFIG["cast"]["en-IN"])
+    speaker = data.get("speaker")
+    if speaker is None:
+        return voices[1] if language == "en-IN" else voices[0]
+    if speaker not in voices:
+        raise ValueError("Choose a voice for the selected language.")
+    return speaker
+
+
 def teach(client, data, language, style):
     history = data.get("history")
     if not isinstance(history, list) or not history or len(json.dumps(data, ensure_ascii=False)) > 24000:
@@ -42,22 +56,46 @@ def teach(client, data, language, style):
         + "\nLanguage: " + language
         + "\nLearner context: " + json.dumps(data.get("memories", {}), ensure_ascii=False)[:3500]
     )
+    if language == "en-IN":
+        system += (
+            "\nRequired output language: English only. Use English for the entire spoken reply "
+            "and review cards, including examples, regardless of earlier Hindi turns or Indian context. "
+            "Never insert Hindi or Hinglish filler. The learner changes language in Voice settings."
+        )
+    system += (
+        "\nKeep the same tutor throughout. Teaching style affects delivery only. "
+        "Do not switch characters, act out other speakers, or assign a gender to the learner. "
+        "Use gender-neutral first-person phrasing where possible."
+    )
     messages = [{"role": "system", "content": system}]
     for item in history[-14:]:
         if not isinstance(item, dict) or not isinstance(item.get("content"), str):
             raise ValueError("Invalid lesson turn.")
         role = "assistant" if item.get("role") == "assistant" else "user"
         messages.append({"role": role, "content": item["content"][:900]})
+    messages[0]["content"] += (
+        '\nReturn one JSON object. The spoken explanation MUST be under the key "speech". '
+        'Use keys "action", "speech", "topic", "memory".'
+    )
     reply = client.chat.completions(
         model="sarvam-105b", messages=messages, max_tokens=900,
         response_format={"type": "json_object"},
         request_options={"additional_body_parameters": {"chat_template_kwargs": {"enable_thinking": False}}},
     )
     raw = reply.choices[0].message.content or ""
-    turn = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+    turn = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+    if isinstance(turn, dict) and not isinstance(turn.get("speech"), str):
+        for key in ("response", "reply", "spoken_reply", "explanation", "text"):
+            if isinstance(turn.get(key), str) and turn[key].strip():
+                turn["speech"] = turn[key]
+                break
+    if not isinstance(turn, dict) or not isinstance(turn.get("speech"), str):
+        raise KeyError("Missing spoken answer")
     turn["speech"] = MARKUP.sub("", turn["speech"]).strip()
     if not 0 < len(turn["speech"]) <= 900:
         raise RuntimeError("Empty or oversized lesson")
+    if language == "en-IN" and re.search(r"[\u0900-\u0dff]", turn["speech"]):
+        raise LanguageMismatch("Reply language drifted")
     topic = turn.get("topic")
     if topic and not (turn.get("memory") or {}).get("question") and turn.get("action") != "review":
         turn["memory"] = {
@@ -70,10 +108,7 @@ def teach(client, data, language, style):
 
 
 def synthesise(client, data, language):
-    voices = CONFIG["cast"].get(language, CONFIG["cast"]["en-IN"])
-    speaker = data.get("speaker")
-    if speaker not in voices:
-        speaker = voices[0]
+    speaker = selected_voice(data, language)
     tone = data.get("tone")
     cue = f"<{tone}>" if tone in ("happy", "confused", "whisper") else ""
     text = MARKUP.sub("", data["speech"]).strip()
@@ -110,7 +145,7 @@ def respond(client, data):
         except Exception as error:
             # Only retry a failed lesson generation. Never resend the learner's audio.
             transient = getattr(error, "status_code", None) in (500, 502, 503, 504)
-            malformed = isinstance(error, (json.JSONDecodeError, KeyError, IndexError))
+            malformed = isinstance(error, (json.JSONDecodeError, KeyError, IndexError, LanguageMismatch))
             if not (transient or malformed):
                 raise
             logging.warning("Retrying lesson: %s", type(error).__name__)
