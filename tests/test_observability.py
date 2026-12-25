@@ -7,6 +7,17 @@ from observability import build_runs, publish
 
 
 class TracingTests(unittest.TestCase):
+    def test_browser_clock_ahead_preserves_root_order_on_speech_completion(self):
+        trace = {"id":str(uuid4()),"start":1700000000046,"first":True,"last":False}
+        root = build_runs({"op":"think","trace":trace},{},1700000000,1700000001,200,"test")["post"][0]
+        partial = build_runs({"op":"think","trace":trace},{},1700000000,1700000001,200,"test")
+        self.assertFalse(any("end_time" in update for update in partial["patch"]))
+        trace.update(first=False,last=True)
+        patch = build_runs({"op":"speak","trace":trace},{},1700000003,1700000004,200,"test")["patch"][0]
+        self.assertEqual(root["dotted_order"],patch["dotted_order"])
+        self.assertTrue(patch["outputs"]["complete"])
+        self.assertEqual(root["start_time"],1700000000)
+
     def test_opted_in_lessons_use_question_title_and_current_input(self):
         initial = "How do fireflies glow?"
         for op in ("think","listen"):

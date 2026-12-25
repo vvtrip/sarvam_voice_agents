@@ -44,7 +44,11 @@ def build_runs(data, result, started, ended, status, secret):
         seed = uuid.UUID(context["id"]).bytes
         digest = hmac.digest(secret.encode(), seed, hashlib.sha256)
         root = uuid.UUID(bytes=digest[:16], version=4)
-        root_time = min(started, max(started-300, float(context["start"])/1000))
+        # Child requests must use exactly the same parent dotted order even if
+        # the browser clock is slightly ahead of the first function instance.
+        browser_start = float(context["start"])/1000
+        if abs(browser_start-started) <= 300:
+            root_time = browser_start
     root_order = stamp(root_time)+str(root)
     child = uuid.uuid4()
     language = data.get("language", "en-IN")
@@ -96,7 +100,7 @@ def build_runs(data, result, started, ended, status, secret):
     batch = {"post":[],"patch":[]}
     if context.get("first",True):
         parent = dict(common, id=str(root), name="Ripple · "+name, dotted_order=root_order,
-                      start_time=root_time, inputs=details, tags=["ripple",op] if op in STAGES else ["ripple"])
+                      start_time=started, inputs=details, tags=["ripple",op] if op in STAGES else ["ripple"])
         if op == "listen":
             parent["name"]="Ripple · Spoken lesson"
         elif op == "think":
@@ -105,12 +109,16 @@ def build_runs(data, result, started, ended, status, secret):
             parent["name"]=title
         batch["post"].append(parent)
     batch["post"].append(span)
-    if status>=400 or context.get("last",True) or op in ("listen", "think"):
-        # A browser can stop mid-turn. Later stages extend the end time.
-        end["outputs"]["complete"] = status>=400 or context.get("last",True)
-        if title and op in ("think","listen"):
-            end.update(name=title,inputs=details)
-        batch["patch"].append(dict(end,id=str(root),trace_id=str(root),dotted_order=root_order))
+    # LangSmith can retain the first end_time; only close a trace once.
+    final = status>=400 or context.get("last",True) or (op=="listen" and not result.get("text"))
+    patch = {}
+    if final:
+        end["outputs"]["complete"] = True
+        patch.update(end)
+    if title and op in ("think","listen") and not context.get("first",True):
+        patch.update(name=title,inputs=details)
+    if patch:
+        batch["patch"].append(dict(patch,id=str(root),trace_id=str(root),dotted_order=root_order))
     return batch
 
 
