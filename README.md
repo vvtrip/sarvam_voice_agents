@@ -25,7 +25,7 @@ The tutor chooses a teaching action on each turn. Its decision depends on the cu
 | “Food cooks faster on mountains because water boils sooner.” | Assess | Feedback on the correct observation and a hint about the mistaken conclusion |
 | “What did we learn about pressure?” | Review | A question drawn from a saved concept |
 
-The model chooses the teaching action. The browser controls recording, API order, playback, and when review cards become due.
+The model chooses the teaching action. The browser controls recording, API order and playback. It stores up to 60 practice cards and schedules their next review.
 
 ## Make it your own
 
@@ -34,14 +34,42 @@ The model chooses the teaching action. The browser controls recording, API order
 - **My learning** stores practice cards in this browser. Cards are due after one day, or five days when Ripple judges an answer independently correct. You can practise early or clear cards.
 - **Teaching languages** include English, Hindi, Marathi, Tamil, Telugu, Bengali, Gujarati, Kannada, Malayalam, Punjabi and Odia. Speaker selection varies by language. Malayalam and Odia use the English speaker list.
 
-## Under the hood
+## Sarvam models used in Ripple
 
-| Stage | What happens |
-| --- | --- |
-| Listen | Chrome records locally. **End & send** closes the mic, then sends WAV clips to Saaras v3 for mixed-language transcription. The app joins long recordings into one question. |
-| Think | Sarvam 105B selects the next teaching action and generates the spoken reply. If a structured turn is unusable, Ripple requests a short conversational explanation using the existing transcript. |
-| Speak | Sarvam’s latest TTS model generates the selected speaker’s audio. For longer answers, Ripple can start speaking the first sentence while it prepares the rest. |
-| Remember | The browser stores up to 60 practice cards and supplies up to five relevant cards by due date, alongside up to 14 recent messages. |
+Ripple uses **four model configurations** across five tasks. All calls run on the Python server through the pinned `sarvamai==0.1.54a1` SDK. The [API handler](api/tutor.py) contains the model calls, and the [lesson prompt](api/lesson.txt) defines how the tutor chooses its next move.
+
+| Task | Sarvam model | What Ripple uses it for |
+| --- | --- | --- |
+| Recognise speech | Saaras v3 · `saaras:v3` | Transcribes a recorded question, including mixed-language speech. Typed questions skip this step. |
+| Teach and assess | Sarvam 105B · `sarvam-105b` | Chooses a teaching action, writes the spoken answer and proposes a practice card. |
+| Recover a failed turn | Sarvam 105B Conversations · `sarvam-105b-conversations` | Answers the same question in plain speech if the main lesson fails validation or encounters a retryable server error. |
+| Generate topics | Sarvam 105B · `sarvam-105b` | Writes eight new questions across eight randomly selected subjects for Shuffle. |
+| Speak and preview | **Sarvam’s latest TTS model** · `SARVAM_TTS_MODEL` | Voices lesson replies, replays and speaker previews. The server reads the private beta identifier from its environment. |
+
+<details>
+<summary><strong>Model parameters, language handling and fallback logic</strong></summary>
+
+### Speech recognition
+
+`listen` calls `speech_to_text.transcribe` with a mono WAV file, `mode="codemix"` and `language_code="unknown"`. Chrome records at 16 kHz and encodes 16-bit PCM. After **End & send**, Ripple transcribes long recordings in clips of up to 24 seconds and joins the transcripts into a single learner message. The selected teaching language controls the reply.
+
+### Lesson generation
+
+`think` calls `chat.completions` in JSON mode with thinking disabled and a 900-token output budget. The request includes the selected teaching style, up to 14 recent messages and up to five saved cards when memory is enabled. The response supplies the action, spoken answer, topic and review information.
+
+The server checks for a usable answer, language drift and speech length. If the response is too long, Ripple keeps complete sentences within 480 characters when possible. A malformed lesson or an upstream HTTP 500, 502, 503 or 504 triggers a conversational retry with a 240-token budget. If that answer is malformed or drifts out of English, a final attempt uses the latest three messages. These retries reuse the text and never repeat transcription.
+
+### Question generation
+
+`topics` makes a separate JSON-mode call with thinking disabled and a 650-token output budget. It samples eight subjects, supplies up to 20 recent titles to avoid and requests eight questions. The browser shuffles them into four-card sets and excludes recently shown titles.
+
+### Speech synthesis
+
+`speak` calls `text_to_speech.convert` with the selected language and speaker. It allows one optional expression cue per clip and enforces the 500-character limit including the cue. The first clip can play while the second is being prepared. Browser playback speed is independent of the synthesis request.
+
+The [voice catalogue](public/voices.json) lists 32 speaker presets across nine language-specific groups. Malayalam and Odia use the English speaker list while retaining their selected language code. All eleven language choices use the same synthesis model. The server sets synthesis pace to 1.0 by default and accepts 0.85 for slower clips. Speaker presets, expressions and teaching styles are configuration choices.
+
+</details>
 
 <details>
 <summary><strong>Run locally and deploy to Vercel</strong></summary>
