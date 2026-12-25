@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/style.css">
 <script defer src="/art.js"></script>
 <script defer src="/voice.js"></script>
-<script defer src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 </head>
 <body>
 <header>
@@ -28,7 +28,7 @@
 <section id="lesson" hidden>
 <div class="row"><button id="new"><span data-icon="plus"></span>New topic</button><button id="replay"><span data-icon="volume"></span>Replay</button></div>
 <div id="turns" aria-live="polite"></div>
-<div class="row controls"><button>Give me an example</button><button>Quiz me</button><button>Slow down</button></div>
+<div class="row controls"><button>Give me an example</button><button>Quiz me</button><button id="speed" aria-label="Playback speed">1×</button><button id="cast" aria-label="Change voice and style">Voice</button></div>
 </section>
 <div class="dock">
 <form><input aria-label="Ask your tutor" placeholder="Ask anything..." maxlength="600" autocomplete="off"><button id="send" aria-label="Send question" hidden><span data-icon="arrow"></span></button><button type="button" id="mic" aria-label="Start voice conversation"><span data-icon="mic"></span></button></form>

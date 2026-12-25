@@ -41,7 +41,7 @@ class Conversation {
     this.processor.connect(this.context.destination)
     this.reset()
     this.processor.onaudioprocess=event=>{
-      if(this.closed)return
+      if(this.closed || document.querySelector("dialog[open] #preview"))return
       const chunk=event.inputBuffer.getChannelData(0).slice()
       const strength=Math.sqrt(chunk.reduce((sum,n)=>sum+n*n,0)/chunk.length)
       const playing=document.body.classList.contains('speaking')

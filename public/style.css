@@ -96,3 +96,16 @@ h1{text-wrap:balance}
 dialog textarea{display:block;width:100%;min-height:106px;padding:12px;font:14px/1.5 inherit;color:inherit;border:1px solid var(--line);border-radius:12px}
 #mic:focus-visible{outline-offset:4px}
 @media(max-width:650px){h1{max-width:320px}}
+dialog{max-height:90dvh;overflow-y:auto}
+.voice-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+dialog .voice-grid label{margin-bottom:0}
+#panel select{margin:5px 0 0;font-size:16px;min-width:0;padding:10px}
+#panel label{margin:12px 0;font-weight:550}
+#panel small{display:block;color:#595e78;font-size:13px}
+#panel #preview{background:var(--blue);color:#fff;font-weight:600;border-radius:25px;padding:13px}
+#panel details{font-size:13px;color:#676b7b;margin-top:15px}
+#panel summary{cursor:pointer}
+#panel section{border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
+#panel section button{padding:8px;font-size:13px;margin:6px 0}
+.controls #speed,.controls #cast{color:var(--blue);border-color:#cdd1fc;background:#eeefff;font-weight:600}
+@media(max-width:430px){.controls{gap:4px}.controls button{padding:8px 7px}}

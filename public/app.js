@@ -11,6 +11,101 @@ const topics=[
 ]
 let page=0, voice=null, pending, history=[], reviewed=false, latest='', ticket=0
 let saved=JSON.parse(localStorage.getItem('ripple-v1')||'{"cards":[],"language":"en-IN","pace":1,"remember":true}')
+const {cast,personalities}=await fetch('/voices.json').then(response=>response.json())
+saved.voices ||= {}
+saved.persona ||= 'storyteller'
+saved.tone ||= 'auto'
+const speeds=[0.5,0.75,0.85,1,1.1,1.25,1.5,1.75,2]
+const sample=new Audio()
+let previewRequest
+function currentVoice(){
+  const options=cast[saved.language] || cast['en-IN']
+  return options.includes(saved.voices[saved.language]) ? saved.voices[saved.language] : options[0]
+}
+function setRate(audio){
+  audio.preservesPitch=true
+  audio.defaultPlaybackRate=saved.pace
+  audio.playbackRate=saved.pace
+}
+function changeSpeed(rate){
+  saved.pace=rate
+  setRate(player)
+  setRate(sample)
+  ui('speed').textContent=rate+'×'
+  if(ui('pace'))ui('pace').value=rate
+  persist()
+}
+function delivery(){
+  if(saved.tone!=='auto')return saved.tone
+  return ['storyteller','host'].includes(saved.persona)?'happy':'natural'
+}
+function stopSample(){
+  previewRequest?.abort()
+  previewRequest=null
+  sample.pause()
+  if(ui('preview'))ui('preview').textContent='▶ Preview voice'
+}
+const lines={
+  'en-IN':'Did you know a day on Venus lasts longer than its year? Let’s find out why!',
+  'hi-IN':'क्या तुम्हें पता है कि शुक्र ग्रह का एक दिन उसके एक साल से भी लंबा है? आओ, जानें क्यों!',
+  'mr-IN':'शुक्रावरचा एक दिवस त्याच्या एका वर्षापेक्षा मोठा असतो. असं का बरं?',
+  'ta-IN':'வெள்ளி கிரகத்தில் ஒரு நாள் ஒரு வருடத்தை விட நீளமானது. ஏன் தெரியுமா?',
+  'te-IN':'శుక్రుడిపై ఒక రోజు ఒక సంవత్సరం కంటే ఎక్కువ. ఎందుకో తెలుసా?',
+  'bn-IN':'শুক্র গ্রহের এক দিন তার এক বছরের চেয়েও বড়। কেন জানো?',
+  'gu-IN':'શુક્ર પર એક દિવસ એક વર્ષ કરતાં લાંબો છે. કેમ ખબર છે?',
+  'kn-IN':'ಶುಕ್ರ ಗ್ರಹದಲ್ಲಿ ಒಂದು ದಿನ ಒಂದು ವರ್ಷಕ್ಕಿಂತ ಉದ್ದವಾಗಿದೆ. ಏಕೆ ಗೊತ್ತಾ?',
+  'ml-IN':'ശുക്രനിലെ ഒരു ദിവസം ഒരു വർഷത്തേക്കാൾ നീണ്ടതാണ്. എന്തുകൊണ്ടാണെന്ന് അറിയാമോ?',
+  'pa-IN':'ਸ਼ੁੱਕਰ ਗ੍ਰਹਿ ਦਾ ਇੱਕ ਦਿਨ ਇੱਕ ਸਾਲ ਤੋਂ ਵੀ ਲੰਮਾ ਹੈ। ਪਤਾ ਹੈ ਕਿਉਂ?',
+  'od-IN':'ଶୁକ୍ର ଗ୍ରହର ଗୋଟିଏ ଦିନ ଗୋଟିଏ ବର୍ଷଠାରୁ ଲମ୍ବା। କାହିଁକି ଜାଣିଛ କି?'
+}
+async function previewVoice(){
+  if(previewRequest)return stopSample()
+  if(!player.paused)cancel()
+  const request=new AbortController()
+  previewRequest=request
+  ui('preview').textContent='Stop preview'
+  ui('message').textContent='Preparing a sample…'
+  try{
+    const response=await fetch('/api/tutor',{method:'POST',signal:request.signal,
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({op:'speak',speech:lines[saved.language],language:saved.language,speaker:currentVoice(),tone:delivery()})})
+    const result=await response.json()
+    if(request!==previewRequest)return
+    if(!result.audio)throw new Error(result.error||'Try another voice.')
+    sample.src='data:audio/wav;base64,'+result.audio
+    setRate(sample)
+    await sample.play()
+    ui('message').textContent=''
+  }catch(error){
+    if(request!==previewRequest)return
+    stopSample()
+    ui('message').textContent=error.message
+  }
+}
+sample.onended=stopSample
+$('dialog').addEventListener('close',stopSample)
+function showVoices(){
+  ui('speaker').replaceChildren()
+  for(const id of cast[saved.language] || cast['en-IN']){
+    const [name,lang,...parts]=id.split('_')
+    const label=name[0].toUpperCase()+name.slice(1)+' · '+parts.join(' ')
+    ui('speaker').add(new Option(label,id))
+  }
+  ui('speaker').value=currentVoice()
+  ui('styleDetail').textContent=personalities[saved.persona].detail
+}
+function setupVoice(){
+  for(const [id,style] of Object.entries(personalities))ui('persona').add(new Option(style.name,id))
+  for(const speed of speeds)ui('pace').add(new Option(speed+'×',speed))
+  ui('persona').value=saved.persona
+  ui('tone').value=saved.tone
+  ui('preview').onclick=previewVoice
+  showVoices()
+}
+ui('cast').onclick=()=>ui('settings').click()
+ui('speed').onclick=()=>changeSpeed(speeds[(speeds.indexOf(saved.pace)+1)%speeds.length])
+changeSpeed(saved.pace)
+
 function persist(){localStorage.setItem('ripple-v1',JSON.stringify(saved))}
 function state(label,hint=''){
   ui('state').textContent=label
@@ -46,13 +141,14 @@ function cancel(){
   ticket++
   pending?.abort()
   player.pause()
+  stopSample()
   document.body.classList.remove('speaking')
   return ticket
 }
 async function api(op,params){
   pending=new AbortController()
   const response=await fetch('/api/tutor',{method:'POST',signal:pending.signal,
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({op,language:saved.language,...params})})
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({op,language:saved.language,persona:saved.persona,...params})})
   const data=await response.json()
   if(!response.ok)throw new Error(data.error||'Service busy. Try again.')
   return data
@@ -64,16 +160,17 @@ function failed(id,error){
 let lastSample
 async function say(speech,id){
   const started=performance.now()
-  const language=saved.language, speed=saved.pace
+  const language=saved.language, speaker=currentVoice(), tone=delivery()
   state('Preparing voice','You can interrupt anytime')
   try{
-    const result=await api('speak',{speech,pace:saved.pace})
+    const result=await api('speak',{speech,speaker,tone})
     if(id!==ticket)return
     player.src='data:audio/wav;base64,'+result.audio
     player.onended=()=>{if(id===ticket){document.body.classList.remove('speaking');idle()}}
+    setRate(player)
     await player.play()
     if(id!==ticket)return
-    lastSample={language,speed,wait:Math.round(performance.now()-started),length:speech.length}
+    lastSample={language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:speech.length}
     document.body.classList.add('speaking')
     state('Speaking','Speak over Ripple or tap the mic to interrupt')
   }catch(e){
@@ -166,11 +263,7 @@ ui('replay').onclick=()=>{if(latest)say(latest,cancel())}
 ui('home').onclick=ui('new').onclick=reset
 $('.controls').onclick=e=>{
   if(e.target.tagName!=='BUTTON')return
-  if(e.target.textContent==='Slow down'){
-    saved.pace=.85
-    persist()
-    if(latest)say(latest,cancel())
-  }else ask(e.target.textContent)
+  if(!e.target.id)ask(e.target.textContent)
 }
 input.oninput=()=>ui('send').hidden=!input.value.trim()
 $('form').onsubmit=e=>{
@@ -183,13 +276,26 @@ $('form').onsubmit=e=>{
 function modal(title,html){
   ui('heading').textContent=title
   ui('panel').innerHTML=html
+  ui('panel').onchange=null
   $('dialog').showModal()
 }
 ui('close').onclick=()=>$('dialog').close()
 ui('settings').onclick=()=>{
-  modal('Voice settings','<label>Teaching language<select id="lang"></select></label><label>Voice speed<select id="pace"><option value="1">Normal</option><option value="0.85">Slower</option></select></label><label><input type="checkbox" id="remember"> Remember concepts on this device</label><p>Speech and lesson context go to Sarvam for processing. End the voice session to turn off the microphone. Saved concepts stay in this browser and may be included in later questions.</p><p>Sarvam’s latest TTS model</p>')
+  modal('Voice settings',`<div class="voice-grid">
+<label>Language<select id="lang"></select></label>
+<label>Speed<select id="pace"></select></label>
+</div>
+<label>Speaker<select id="speaker"></select></label>
+<label>Teaching style<select id="persona"></select></label>
+<small id="styleDetail"></small>
+<label>Expression<select id="tone"><option value="auto">Match teaching style</option><option value="natural">Natural</option><option value="happy">Cheerful</option><option value="whisper">Whisper</option><option value="confused">Puzzled</option></select></label>
+<button id="preview">▶ Preview voice</button>
+<small id="message" role="status"></small>
+<label><input type="checkbox" id="remember"> Remember concepts on this device</label>
+<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End the voice session to turn off the microphone. Saved cards stay in this browser and can be included in later questions.</p></details>`)
+  setupVoice()
   if(lastSample){
-    const {language,speed,wait,length}=lastSample
+    const {language,speaker,tone,speed,wait,length}=lastSample
     const test=document.createElement('section')
     test.innerHTML='<h2>Rate the last voice reply</h2><p></p><button>Clear and natural</button><button>Awkward pauses</button><button>Pronunciation issue</button><button>Too fast</button>'
     test.querySelector('p').textContent=language+' · '+speed+'× · '+wait+' ms from speech request to playback'
@@ -198,7 +304,7 @@ ui('settings').onclick=()=>{
       const note=document.createElement('textarea')
       note.readOnly=true
       note.setAttribute('aria-label','Beta feedback to copy')
-      note.value="Sarvam’s latest TTS model | "+language+' | '+speed+'× | '+length+' characters | '+wait+' ms including network and playback start | '+event.target.textContent
+      note.value="Sarvam’s latest TTS model | "+speaker+' | '+tone+' | '+language+' | '+speed+'× | '+length+' characters | '+wait+' ms including network and playback start | '+event.target.textContent
       test.replaceChildren('Copy this observation for the feedback form.',note)
       note.select()
     }
@@ -209,8 +315,14 @@ ui('settings').onclick=()=>{
   ui('pace').value=saved.pace
   ui('remember').checked=saved.remember
   ui('panel').onchange=()=>{
+    stopSample()
+    if(ui('lang').value===saved.language)saved.voices[saved.language]=ui('speaker').value
     saved.language=ui('lang').value
-    saved.pace=Number(ui('pace').value)
+    saved.persona=ui('persona').value
+    saved.tone=ui('tone').value
+    showVoices()
+    ui('message').textContent='Saved on this device'
+    changeSpeed(Number(ui('pace').value))
     saved.remember=ui('remember').checked
     displayCards()
     persist()
