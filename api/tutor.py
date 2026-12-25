@@ -105,7 +105,16 @@ def respond(client, data):
     if op == "think":
         styles = CONFIG["personalities"]
         style = styles.get(data.get("persona"), styles["storyteller"])
-        return teach(client, data, language, style)
+        try:
+            return teach(client, data, language, style)
+        except Exception as error:
+            # Only retry a failed lesson generation. Never resend the learner's audio.
+            transient = getattr(error, "status_code", None) in (500, 502, 503, 504)
+            malformed = isinstance(error, (json.JSONDecodeError, KeyError, IndexError))
+            if not (transient or malformed):
+                raise
+            logging.warning("Retrying lesson: %s", type(error).__name__)
+            return teach(client, data, language, style)
     raise ValueError("Invalid lesson request.")
 
 

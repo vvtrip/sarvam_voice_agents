@@ -32,6 +32,19 @@ class VoiceTests(unittest.TestCase):
             respond(self.client, {"op": "speak", "speech": "a" * 499, "tone": "happy"})
         self.speak.assert_not_called()
 
+    def test_retry_only_the_lesson_once(self):
+        bad = Mock()
+        bad.message.content = "{broken}"
+        good = Mock()
+        good.message.content = '{"speech":"A shadow falls.","topic":"Eclipses"}'
+        self.client.chat.completions.side_effect = [Mock(choices=[bad]), Mock(choices=[good])]
+        result = respond(self.client, {
+            "op":"think", "history":[{"role":"user","content":"What is an eclipse?"}],
+        })
+        self.assertEqual(result["speech"], "A shadow falls.")
+        self.assertEqual(self.client.chat.completions.call_count, 2)
+        self.client.speech_to_text.transcribe.assert_not_called()
+
     def test_persona_changes_teaching_prompt_and_saves_review(self):
         choice = Mock()
         choice.message.content = '{"topic":"Orbit","speech":"<happy>Imagine a satellite.","action":"teach"}'
