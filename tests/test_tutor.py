@@ -1,0 +1,51 @@
+"""Check voice routing and lesson context without using any API credits."""
+import os
+import unittest
+from unittest.mock import Mock, patch
+
+from api.tutor import CONFIG, respond
+
+
+class VoiceTests(unittest.TestCase):
+    def setUp(self):
+        self.client = Mock()
+        self.speak = self.client.text_to_speech.convert
+        self.speak.return_value.audios = ["clip"]
+        self.speak.return_value.warnings = []
+
+    @patch.dict(os.environ, {"SARVAM_TTS_MODEL": "test"})
+    def test_voice_stays_in_its_language_and_tags_are_controlled(self):
+        voices = CONFIG["cast"]
+        for language in ("en-IN", "hi-IN", "ml-IN", "od-IN"):
+            with self.subTest(language=language):
+                respond(self.client, {
+                    "op": "speak", "speech": "<shout>Hello!", "tone": "happy",
+                    "language": language, "speaker": voices["hi-IN"][1],
+                })
+                params = self.speak.call_args.kwargs
+                self.assertEqual(params["language_code"], language)
+                self.assertEqual(params["text"], "<happy>Hello!")
+                self.assertEqual(params["speaker"], voices["hi-IN"][1] if language == "hi-IN" else voices["en-IN"][0])
+
+    def test_expression_counts_towards_clip_length(self):
+        with self.assertRaises(ValueError):
+            respond(self.client, {"op": "speak", "speech": "a" * 499, "tone": "happy"})
+        self.speak.assert_not_called()
+
+    def test_persona_changes_teaching_prompt_and_saves_review(self):
+        choice = Mock()
+        choice.message.content = '{"topic":"Orbit","speech":"<happy>Imagine a satellite.","action":"teach"}'
+        self.client.chat.completions.return_value.choices = [choice]
+        for persona, style in CONFIG["personalities"].items():
+            turn = respond(self.client, {
+                "op": "think", "persona": persona,
+                "history": [{"role": "user", "content": "What is an orbit?"}],
+            })
+            messages = self.client.chat.completions.call_args.kwargs["messages"]
+            self.assertIn(style["direction"], messages[0]["content"])
+            self.assertEqual(turn["speech"], "Imagine a satellite.")
+            self.assertIn("Orbit", turn["memory"]["question"])
+
+
+if __name__ == "__main__":
+    unittest.main()
