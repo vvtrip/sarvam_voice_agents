@@ -109,3 +109,11 @@ dialog .voice-grid label{margin-bottom:0}
 #panel section button{padding:8px;font-size:13px;margin:6px 0}
 .controls #speed,.controls #cast{color:var(--blue);border-color:#cdd1fc;background:#eeefff;font-weight:600}
 @media(max-width:430px){.controls{gap:4px}.controls button{padding:8px 7px}}
+.live #mic{background:#28795d}
+.recording #mic{background:#cf4838;box-shadow:0 0 0 5px #cf48381c}
+#mic:disabled{opacity:.55;cursor:wait}
+#levels{margin:12px auto 0;font-size:13px;color:#41495e}
+#level{width:min(48%,190px);height:15px;margin-left:10px;vertical-align:middle}
+#level::-webkit-meter-optimum-value{background:#21a87c}
+.recording #level::-webkit-meter-optimum-value{background:#cf4838}
+.live #hint{margin-block:5px}

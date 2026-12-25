@@ -112,7 +112,7 @@ function state(label,hint=''){
   ui('hint').textContent=hint
 }
 function idle(){
-  if(voice)state('Listening','Speak now · Tap the mic to finish your turn')
+  if(voice)state('Listening','Speak now or tap the mic to record manually')
   else state('Voice tutor ready','Tap the mic to start a conversation')
 }
 function displayCards(){
@@ -207,43 +207,69 @@ function endVoice(){
   voice?.stop()
   voice=null
   ui('end').hidden=true
-  document.body.classList.remove('live')
+  ui('levels').hidden=true
+  ui('mic').disabled=false
+  document.body.classList.remove('live','recording')
   ui('mic').setAttribute('aria-label','Start voice conversation')
   idle()
+}
+function inputProblem(message){
+  endVoice()
+  state('Mic unavailable',message)
+}
+function showLevel(level,notice){
+  ui('level').value=Math.min(1,Math.sqrt(level*10))
+  if(notice){
+    document.body.classList.remove('recording')
+    state('Check mic',notice)
+    ui('mic').setAttribute('aria-label','Record manually')
+  }
 }
 async function startVoice(){
   const v=new Conversation()
   voice=v
-  document.body.classList.add('live')
+  ui('mic').disabled=true
   ui('end').hidden=false
-  ui('mic').setAttribute('aria-label','Interrupt or finish speaking')
   state('Connecting','Allow microphone access in Chrome')
   try{
     await v.start(()=>{
       cancel()
-      state('Listening','Pause to send, or tap the mic')
+      document.body.classList.add('recording')
+      ui('mic').setAttribute('aria-label','Send recording')
+      state('Recording',v.manual?'Tap the mic to send your recording':'Pause to send, or tap the mic')
     },async audio=>{
+      document.body.classList.remove('recording')
+      ui('mic').setAttribute('aria-label','Record manually')
       const id=cancel()
-      state('Transcribing','Listening for your next question')
+      state('Transcribing','Turning your speech into text…')
       try{
         const result=await api('listen',{audio})
         if(id!==ticket)return
         if(result.text.trim())ask(result.text)
-        else state('Listening','I missed that. Could you repeat it?')
+        else state('Listening','I missed that. Tap the mic to record manually.')
       }catch(e){failed(id,e)}
-    })
-    if(voice===v)idle()
+    },showLevel,inputProblem)
+    if(voice!==v)return
+    ui('mic').disabled=false
+    ui('levels').hidden=false
+    ui('mic').setAttribute('aria-label','Record manually')
+    document.body.classList.add('live')
+    idle()
   }catch(e){
     if(voice!==v)return
-    endVoice()
-    state('Mic unavailable','Allow microphone access in Chrome, or type a question.')
+    const errors={
+      NotAllowedError:'Allow microphone access in Chrome’s site settings, then tap the mic.',
+      NotFoundError:'No microphone found. Connect one and try again.',
+      NotReadableError:'Chrome cannot open your microphone. Close other recording apps and try again.'
+    }
+    inputProblem(errors[e.name]||'Could not start audio capture. Reload Chrome or type a question.')
   }
 }
 ui('mic').onclick=()=>{
   if(voice?.capturing)return voice.finish()
   cancel()
   if(!voice)startVoice()
-  else idle()
+  else voice.record()
 }
 ui('end').onclick=endVoice
 window.addEventListener('pagehide',endVoice)

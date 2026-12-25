@@ -8,10 +8,12 @@ function encodeWave(samples, rate) {
   put(4,buffer.byteLength-8)
   label(8,'WAVEfmt ')
   put(16,16)
-  put(20,65537)
+  view.setUint16(20,1,true) // Linear PCM
+  view.setUint16(22,1,true) // Mono
   put(24,rate)
   put(28,rate*2)
-  put(32,1048592)
+  view.setUint16(32,2,true) // Two bytes per mono frame
+  view.setUint16(34,16,true)
   label(36,'data')
   put(40,samples.length*2)
   samples.forEach((value,index)=>view.setInt16(44+index*2,Math.max(-1,Math.min(1,value))*32767,true))
@@ -24,61 +26,106 @@ function encodeWave(samples, rate) {
 }
 
 class Conversation {
-  async start(onStart,onTurn) {
-    this.context = new AudioContext({sampleRate:16000})
+  async start(onStart,onTurn,onLevel,onError) {
+    this.onStart=onStart
+    this.onTurn=onTurn
+    this.onLevel=onLevel
+    this.context=new AudioContext({sampleRate:16000})
     await this.context.resume()
-    const stream = await navigator.mediaDevices.getUserMedia({audio:{
-      echoCancellation:true, noiseSuppression:true, autoGainControl:true
+    if(this.closed)return
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:true,noiseSuppression:true,autoGainControl:true
     }})
-    if(this.closed) {
+    if(this.closed){
       stream.getTracks().forEach(track=>track.stop())
       return
     }
     this.stream=stream
+    const track=stream.getAudioTracks()[0]
+    const problem=()=>{if(!this.closed)onError('Microphone disconnected. Tap to reconnect.')}
+    track.onended=problem
+    track.onmute=()=>{if(!this.closed)onLevel(0,'Microphone muted by Chrome or device')}
+    await this.context.audioWorklet.addModule('/mic-worklet.js')
+    if(this.closed)return
     this.source=this.context.createMediaStreamSource(stream)
-    this.processor=this.context.createScriptProcessor(1024,1,1)
-    this.source.connect(this.processor)
-    this.processor.connect(this.context.destination)
+    this.node=new AudioWorkletNode(this.context,'mic-frames')
+    this.node.onprocessorerror=problem
+    this.source.connect(this.node)
+    this.node.connect(this.context.destination)
     this.reset()
-    this.processor.onaudioprocess=event=>{
-      if(this.closed || document.querySelector("dialog[open] #preview"))return
-      const chunk=event.inputBuffer.getChannelData(0).slice()
-      const strength=Math.sqrt(chunk.reduce((sum,n)=>sum+n*n,0)/chunk.length)
-      const playing=document.body.classList.contains('speaking')
-      if(strength>(playing?.052:.019)){
-        this.voiced++
-        this.quiet=0
-      }else{
-        this.quiet++
-        this.voiced=0
-      }
-      this.parts.push(chunk)
-      if(!this.capturing){
-        if(this.parts.length>6)this.parts.shift()
-        if(this.voiced >= (playing?3:2)){
-          this.capturing=true
-          onStart()
-        }
-      }else if(this.quiet>=13 || this.parts.length*1024>=this.context.sampleRate*25){
-        this.flush(onTurn)
-      }
+    this.lastFrame=performance.now()
+    this.node.port.onmessage=event=>{
+      if(this.closed)return
+      this.lastFrame=performance.now()
+      if(document.querySelector('dialog[open] #preview'))return
+      this.consume(event.data,document.body.classList.contains('speaking'))
     }
-    this.finish=()=>this.flush(onTurn)
+    this.timer=setInterval(()=>{
+      if(this.closed || document.hidden)return
+      if(this.context.state!=='running' || performance.now()-this.lastFrame>3000){
+        onError('Chrome stopped sending audio. Tap the mic to reconnect.')
+      }
+    },1000)
   }
+
   reset(){
     this.parts=[]
-    this.quiet=this.voiced=0
+    this.voiced=this.quiet=this.peak=0
     this.capturing=false
+    this.manual=false
   }
-  flush(callback){
-    if(!this.capturing)return
-    const audio=encodeWave(new Float32Array(this.parts.length*1024).map((_,i)=>this.parts[i>>10][i%1024]),this.context.sampleRate)
+
+  consume(frame,playing){
+    let power=0
+    for(const value of frame)power+=value*value
+    const level=Math.sqrt(power/frame.length)
+    this.onLevel(level)
+    this.parts.push(frame)
+    if(!this.capturing){
+      // Retain the first syllable, including quiet sounds before the trigger.
+      if(this.parts.length>15)this.parts.shift()
+      const threshold=playing ? .035 : .005
+      this.voiced=level>threshold ? this.voiced+1 : Math.max(0,this.voiced-1)
+      if(this.voiced>=(playing?4:2)){
+        this.capturing=true
+        this.peak=level
+        this.onStart()
+      }
+      return
+    }
+    this.peak=Math.max(this.peak,level)
+    this.quiet=level<.004 ? this.quiet+1 : 0
+    if((!this.manual && this.quiet>=27) || this.parts.length*512>=this.context.sampleRate*25){
+      this.finish()
+    }
+  }
+
+  record(){
     this.reset()
-    callback(audio)
+    this.capturing=true
+    this.manual=true
+    this.onStart()
   }
+
+  finish(){
+    if(!this.capturing)return
+    const frames=this.parts
+    const audible=this.peak>.00001
+    this.reset()
+    if(!audible || frames.length<3){
+      this.onLevel(0,'No audio captured. Check your input device and try again.')
+      return
+    }
+    const samples=new Float32Array(frames.length*512)
+    frames.forEach((frame,index)=>samples.set(frame,index*512))
+    this.onTurn(encodeWave(samples,this.context.sampleRate))
+  }
+
   stop(){
     this.closed=true
-    this.processor?.disconnect()
+    clearInterval(this.timer)
+    this.node?.port.close()
+    this.node?.disconnect()
     this.source?.disconnect()
     this.stream?.getTracks().forEach(track=>track.stop())
     this.context?.close()
