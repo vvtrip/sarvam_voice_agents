@@ -5,13 +5,13 @@
 ## Try a lesson in one minute
 
 1. Tap the mic, allow access, and ask “Why does food cook faster in a pressure cooker?”
-2. While Ripple speaks, interrupt with “But doesn't water always boil at 100 degrees? Hindi mein samjhao.” If a noisy room masks the interruption, tap the mic and speak.
+2. Tap the mic to interrupt Ripple and start recording. Watch the waveform as you ask a follow-up, then tap **End & send**. Silence never submits your question.
 3. Say “Quiz me.” Explain what happens on a mountain. Ask for a hint or an everyday example.
 4. End the voice session. Open **My learning** to practise a saved concept. Review questions are due in one day, or five after a correct independent answer.
 
 ## How the tutor works
 
-Chrome captures short turns with echo cancellation and silence detection. Starting a new turn pauses playback and cancels the pending browser request. This is turn-based speech with local interruption detection. Each turn can take several seconds to transcribe, plan and speak.
+Chrome records locally until you select End & send. The microphone closes before upload. Long recordings are split for recognition, then sent to the tutor as one question. Use End & send for each spoken turn.
 
 - Saaras v3 transcribes mixed-language speech.
 - Sarvam 105B chooses whether to teach, clarify, offer practice, assess an answer or review. It receives recent turns and up to five saved concepts. The app schedules reviews and surfaces a due topic on the home screen.

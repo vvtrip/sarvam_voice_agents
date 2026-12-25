@@ -58,7 +58,7 @@ class Conversation {
       if(this.closed)return
       this.lastFrame=performance.now()
       if(document.querySelector('dialog[open] #preview'))return
-      this.consume(event.data,document.body.classList.contains('speaking'))
+      this.consume(event.data)
     }
     this.timer=setInterval(()=>{
       if(this.closed || document.hidden)return
@@ -70,68 +70,52 @@ class Conversation {
 
   reset(){
     this.parts=[]
-    this.voiced=this.quiet=this.peak=0
     this.capturing=false
-    this.manual=false
+    this.peak=0
+    this.quiet=0
   }
 
-  consume(frame,playing){
+  consume(frame){
+    if(!this.capturing || this.closed)return
     let power=0
     for(const value of frame)power+=value*value
     const level=Math.sqrt(power/frame.length)
-    this.onLevel(level)
-    // A noise burst must not start a new turn while the last one is uploading.
-    if(this.transcribing)return
     this.parts.push(frame)
-    if(!this.capturing){
-      // Retain the first syllable, including quiet sounds before the trigger.
-      if(this.parts.length>15)this.parts.shift()
-      // Track background sound, so a fan doesn't hold the mic open for 25s.
-      this.floor ??= .001
-      if(level<this.floor*3 || !this.voiced){
-        this.floor+=.045*(Math.min(level,.018)-this.floor)
-      }
-      const threshold=playing ? .035 : Math.max(.0035,this.floor*2.4)
-      this.voiced=level>threshold ? this.voiced+1 : Math.max(0,this.voiced-1)
-      if(this.voiced>=(playing?4:2)){
-        this.capturing=true
-        this.peak=level
-        this.onStart()
-      }
-      return
-    }
     this.peak=Math.max(this.peak,level)
-    this.quiet=level<Math.max(.003,this.floor*1.65) ? this.quiet+1 : 0
-    if((!this.manual && this.quiet>=17) || this.parts.length*512>=this.context.sampleRate*25){
-      this.finish()
-    }
+    this.quiet=level<.0001 ? this.quiet+1 : 0
+    this.onLevel(level,null,this.parts.length*frame.length/this.context.sampleRate)
   }
 
   record(){
     this.reset()
     this.capturing=true
-    this.manual=true
     this.onStart()
   }
 
   finish(){
     if(!this.capturing)return
-    const frames=this.parts
+    const frames=this.parts.slice(0,this.parts.length-Math.max(0,this.quiet-7))
     const audible=this.peak>.00001
     this.reset()
     if(!audible || frames.length<3){
-      this.onLevel(0,'No audio captured. Check your input device and try again.')
+      this.onLevel(0,'No speech captured. Check the microphone and try again.')
       return
     }
-    const samples=new Float32Array(frames.length*512)
-    frames.forEach((frame,index)=>samples.set(frame,index*512))
-    this.transcribing=true
-    Promise.resolve(this.onTurn(encodeWave(samples,this.context.sampleRate)))
-      .finally(()=>{this.transcribing=false})
+    // Break long recordings into short WAVs only after the learner sends them.
+    const clips=[]
+    const perClip=Math.ceil(frames.length/Math.ceil(frames.length/750))
+    for(let offset=0;offset<frames.length;offset+=perClip){
+      const part=frames.slice(offset,offset+perClip)
+      const samples=new Float32Array(part.length*512)
+      part.forEach((frame,i)=>samples.set(frame,i*512))
+      clips.push(encodeWave(samples,this.context.sampleRate))
+    }
+    this.onTurn(clips)
   }
 
   stop(){
     this.closed=true
+    this.reset()
     clearInterval(this.timer)
     this.node?.port.close()
     this.node?.disconnect()

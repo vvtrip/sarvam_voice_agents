@@ -183,7 +183,7 @@ function state(label,hint=''){
   ui('hint').textContent=hint
 }
 function idle(){
-  if(voice)state('Listening','Speak now or tap the mic to record manually')
+  if(voice)state('Recording','Tap End & send to submit your question')
   else state('Voice tutor ready','Tap the mic to start a conversation')
 }
 function displayCards(){
@@ -246,7 +246,7 @@ function clipsFor(speech){
 async function say(speech,id,language=saved.language,speaker=currentVoice()){
   const started=performance.now()
   const tone=delivery()
-  state('Preparing voice','You can interrupt anytime')
+  state('Preparing voice','Tap the mic to interrupt')
   try{
     const [opening,rest]=clipsFor(speech)
     const result=await api('speak',{speech:opening,language,speaker,tone})
@@ -281,7 +281,7 @@ async function say(speech,id,language=saved.language,speaker=currentVoice()){
     if(id!==ticket)return
     lastSample={language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
     document.body.classList.add('speaking')
-    state('Speaking','Speak over Ripple or tap the mic to interrupt')
+    state('Speaking','Tap the mic to interrupt and start recording')
   }catch(e){
     if(id===ticket)state('Voice paused','Tap Replay to hear this answer. '+(e.name==='NotAllowedError'?'':e.message))
   }
@@ -293,6 +293,7 @@ function remember(card){
   persist()
 }
 async function ask(text,asrMs=0){
+  if(voice)return
   if(!text.trim())return
   const id=cancel()
   const language=saved.language, speaker=currentVoice()
@@ -319,61 +320,77 @@ function endVoice(){
   cancel()
   voice?.stop()
   voice=null
-  ui('end').hidden=true
   ui('levels').hidden=true
   ui('mic').disabled=false
   document.body.classList.remove('live','recording')
-  ui('mic').setAttribute('aria-label','Start voice conversation')
+  ui('mic').setAttribute('aria-label','Record a question')
   idle()
 }
+
 function inputProblem(message){
   endVoice()
   state('Mic unavailable',message)
 }
-function showLevel(level,notice){
-  ui('level').value=Math.min(1,Math.sqrt(level*10))
+
+const wave=ui('waveform')
+const pen=wave.getContext('2d')
+const amplitudes=new Float32Array(70)
+function showLevel(level,notice,seconds=0){
   if(notice){
-    document.body.classList.remove('recording')
+    if(voice && !voice.capturing)endVoice()
     state('Check mic',notice)
-    ui('mic').setAttribute('aria-label','Record manually')
+    return
+  }
+  const elapsed=Math.floor(seconds)
+  ui('elapsed').textContent=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0')
+  amplitudes.copyWithin(0,1)
+  amplitudes[amplitudes.length-1]=Math.min(1,Math.sqrt(level*12))
+  pen.clearRect(0,0,wave.width,wave.height)
+  pen.fillStyle='#464fdf'
+  amplitudes.forEach((amount,i)=>{
+    const height=Math.max(4,amount*80)
+    pen.fillRect(i*8,(wave.height-height)/2,5,height)
+  })
+}
+
+async function submitRecording(clips){
+  endVoice()
+  const id=cancel()
+  const started=performance.now()
+  ui('mic').disabled=true
+  try{
+    const transcript=[]
+    for(const [i,audio] of clips.entries()){
+      state('Transcribing',clips.length===1?'Reading your question…':'Transcribing part '+(i+1)+' of '+clips.length)
+      const result=await api('listen',{audio})
+      if(id!==ticket)return
+      if(result.text?.trim())transcript.push(result.text.trim())
+    }
+    if(transcript.length)ask(transcript.join(' '),Math.round(performance.now()-started))
+    else state('No words recognised','Tap the microphone and try again.')
+  }catch(error){
+    if(id===ticket)state('Transcription failed',error.message)
+  }finally{
+    if(!voice)ui('mic').disabled=false
   }
 }
+
 async function startVoice(){
   const v=new Conversation()
   voice=v
   ui('mic').disabled=true
-  ui('end').hidden=false
   state('Connecting','Allow microphone access in Chrome')
   try{
     await v.start(()=>{
-      cancel()
-      document.body.classList.add('recording')
-      ui('mic').setAttribute('aria-label','Send recording')
-      state('Recording',v.manual?'Tap the mic to send your recording':'Pause to send, or tap the mic')
-    },async audio=>{
-      document.body.classList.remove('recording')
-      ui('mic').setAttribute('aria-label','Record manually')
-      const id=cancel()
-      ui('mic').disabled=true
-      const started=performance.now()
-      state('Transcribing','Sending your recording…')
-      try{
-        const result=await api('listen',{audio})
-        if(id!==ticket)return
-        if(result.text?.trim())ask(result.text,Math.round(performance.now()-started))
-        else state('Listening','I missed that. Tap the mic to record manually.')
-      }catch(e){
-        if(id===ticket)state('Transcription failed','Tap the mic to retry manually. '+e.message)
-      }finally{
-        if(voice===v)ui('mic').disabled=false
-      }
-    },showLevel,inputProblem)
-    if(voice!==v)return
-    ui('mic').disabled=false
-    ui('levels').hidden=false
-    ui('mic').setAttribute('aria-label','Record manually')
-    document.body.classList.add('live')
-    idle()
+      document.body.classList.add('live','recording')
+      amplitudes.fill(0)
+      showLevel(0)
+      ui('levels').hidden=false
+      ui('mic').disabled=false
+      ui('mic').setAttribute('aria-label','End and send recording')
+      state('Recording','Pause as long as you need. Tap End & send when finished.')
+    },submitRecording,showLevel,inputProblem)
+    if(voice===v)v.record()
   }catch(e){
     if(voice!==v)return
     const errors={
@@ -385,13 +402,13 @@ async function startVoice(){
   }
 }
 ui('mic').onclick=()=>{
-  if(voice?.transcribing)return
   if(voice?.capturing)return voice.finish()
-  cancel()
-  if(!voice)startVoice()
-  else voice.record()
+  if(!voice){
+    cancel()
+    startVoice()
+  }
 }
-ui('end').onclick=endVoice
+ui('end').onclick=()=>voice?.finish()
 window.addEventListener('pagehide',endVoice)
 function reset(){
   endVoice()
@@ -438,7 +455,7 @@ ui('settings').onclick=()=>{
 <button id="preview">▶ Preview voice</button>
 <small id="message" role="status"></small>
 <label><input type="checkbox" id="remember"> Remember concepts on this device</label>
-<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End the voice session to turn off the microphone. Saved cards stay in this browser and can be included in later questions.</p></details>`)
+<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End &amp; send turns off the microphone before uploading your recording. Saved cards stay in this browser and can be included in later questions.</p></details>`)
   setupVoice()
   if(lastSample){
     const {language,speaker,tone,speed,wait,length}=lastSample

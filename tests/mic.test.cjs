@@ -4,14 +4,14 @@ const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
 const script=fs.readFileSync(path.join(__dirname,'../public/voice.js'),'utf8')
-const Conversation=vm.runInNewContext(script+'\nConversation',{btoa})
+const Conversation=vm.runInNewContext(script+'\nConversation',{btoa,clearInterval})
 
 function fixture(){
   const input=new Conversation()
   const turns=[],errors=[]
   input.context={sampleRate:16000}
   input.onStart=()=>{}
-  input.onTurn=audio=>turns.push(Buffer.from(audio,'base64'))
+  input.onTurn=clips=>turns.push(...clips.map(audio=>Buffer.from(audio,'base64')))
   input.onLevel=(level,notice)=>{if(notice)errors.push(notice)}
   input.reset()
   function feed(count,volume){
@@ -20,10 +20,13 @@ function fixture(){
   return {input,turns,errors,feed}
 }
 
-test('quiet speech followed by a pause produces exactly one WAV',()=>{
-  const {feed,turns}=fixture()
+test('quiet speech is only sent when explicitly finished',()=>{
+  const {input,feed,turns}=fixture()
+  input.record()
   feed(12,.008)
   feed(50,0)
+  assert.equal(turns.length,0)
+  input.finish()
   assert.equal(turns.length,1)
   const wav=turns[0]
   assert.equal(wav.toString('ascii',0,4),'RIFF')
@@ -53,27 +56,45 @@ test('digital silence shows a device error without sending a clip',()=>{
   assert.equal(turns.length,0)
 })
 
-test('background audio cannot interrupt a pending transcript',async()=>{
+test('pauses and the former 25-second limit cannot submit a question',()=>{
   const {input,feed}=fixture()
-  let release
-  let starts=0
-  input.onStart=()=>starts++
-  input.onTurn=()=>new Promise(resolve=>{release=resolve})
-  feed(12,.03)
-  feed(18,0)
-  assert.equal(input.transcribing,true)
-  feed(8,.025)
-  assert.equal(starts,1)
-  release()
-  await new Promise(resolve=>setImmediate(resolve))
-  feed(8,.025)
-  assert.equal(starts,2)
+  const turns=[]
+  input.onTurn=clips=>turns.push(clips)
+  input.record()
+  feed(40,.03)
+  feed(1000,0)
+  feed(150,.02)
+  assert.equal(input.capturing,true)
+  assert.equal(turns.length,0)
+  input.finish()
+  input.finish()
+  assert.equal(turns.length,1)
+  assert.equal(turns[0].length,2)
+  for(const clip of turns[0]){
+    assert.ok(Buffer.from(clip,'base64').length<800044)
+  }
 })
 
-test('a steady fan after speech still finishes the turn',()=>{
-  const {feed,turns}=fixture()
-  feed(100,.002)
-  feed(16,.021)
-  feed(20,.002)
-  assert.equal(turns.length,1)
+test('closing the microphone without sending discards the recording',()=>{
+  const {input,feed,turns}=fixture()
+  input.record()
+  feed(10,.02)
+  input.context.close=()=>{}
+  input.stop()
+  input.finish()
+  assert.equal(turns.length,0)
 })
+
+test('the meter tracks loud speech then falls during a quiet pause',()=>{
+  const {input,feed,turns}=fixture()
+  const levels=[]
+  input.onLevel=(level,notice,seconds)=>levels.push([level,seconds])
+  input.record()
+  feed(12,.02)
+  feed(80,0)
+  assert.ok(levels[0][0]>.01)
+  assert.equal(levels.at(-1)[0],0)
+  assert.ok(levels.at(-1)[1]>2)
+  assert.equal(turns.length,0)
+})
+
