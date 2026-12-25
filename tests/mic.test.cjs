@@ -52,3 +52,28 @@ test('digital silence shows a device error without sending a clip',()=>{
   assert.equal(errors.length,1)
   assert.equal(turns.length,0)
 })
+
+test('background audio cannot interrupt a pending transcript',async()=>{
+  const {input,feed}=fixture()
+  let release
+  let starts=0
+  input.onStart=()=>starts++
+  input.onTurn=()=>new Promise(resolve=>{release=resolve})
+  feed(12,.03)
+  feed(18,0)
+  assert.equal(input.transcribing,true)
+  feed(8,.025)
+  assert.equal(starts,1)
+  release()
+  await new Promise(resolve=>setImmediate(resolve))
+  feed(8,.025)
+  assert.equal(starts,2)
+})
+
+test('a steady fan after speech still finishes the turn',()=>{
+  const {feed,turns}=fixture()
+  feed(100,.002)
+  feed(16,.021)
+  feed(20,.002)
+  assert.equal(turns.length,1)
+})

@@ -80,11 +80,18 @@ class Conversation {
     for(const value of frame)power+=value*value
     const level=Math.sqrt(power/frame.length)
     this.onLevel(level)
+    // A noise burst must not start a new turn while the last one is uploading.
+    if(this.transcribing)return
     this.parts.push(frame)
     if(!this.capturing){
       // Retain the first syllable, including quiet sounds before the trigger.
       if(this.parts.length>15)this.parts.shift()
-      const threshold=playing ? .035 : .005
+      // Track background sound, so a fan doesn't hold the mic open for 25s.
+      this.floor ??= .001
+      if(level<this.floor*3 || !this.voiced){
+        this.floor+=.045*(Math.min(level,.018)-this.floor)
+      }
+      const threshold=playing ? .035 : Math.max(.0035,this.floor*2.4)
       this.voiced=level>threshold ? this.voiced+1 : Math.max(0,this.voiced-1)
       if(this.voiced>=(playing?4:2)){
         this.capturing=true
@@ -94,8 +101,8 @@ class Conversation {
       return
     }
     this.peak=Math.max(this.peak,level)
-    this.quiet=level<.004 ? this.quiet+1 : 0
-    if((!this.manual && this.quiet>=27) || this.parts.length*512>=this.context.sampleRate*25){
+    this.quiet=level<Math.max(.003,this.floor*1.65) ? this.quiet+1 : 0
+    if((!this.manual && this.quiet>=17) || this.parts.length*512>=this.context.sampleRate*25){
       this.finish()
     }
   }
@@ -118,7 +125,9 @@ class Conversation {
     }
     const samples=new Float32Array(frames.length*512)
     frames.forEach((frame,index)=>samples.set(frame,index*512))
-    this.onTurn(encodeWave(samples,this.context.sampleRate))
+    this.transcribing=true
+    Promise.resolve(this.onTurn(encodeWave(samples,this.context.sampleRate)))
+      .finally(()=>{this.transcribing=false})
   }
 
   stop(){

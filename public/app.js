@@ -140,6 +140,7 @@ function bubble(role,content){
 function cancel(){
   ticket++
   pending?.abort()
+  player.onended=null
   player.pause()
   stopSample()
   document.body.classList.remove('speaking')
@@ -158,19 +159,54 @@ function failed(id,error){
   state('Paused',error.message==='Failed to fetch'?'Check your internet connection and try again.':error.message)
 }
 let lastSample
+let timings={}
+function clipsFor(speech){
+  // Start speaking a complete sentence while the rest is being synthesised.
+  const first=speech.match(/^.{18,125}?[.!?।](?=\s)/u)?.[0]
+  if(first && speech.length-first.length>=28 && speech.length-first.length<=480)
+    return [first,speech.slice(first.length).trim()]
+  if(speech.length<=480)return [speech]
+  const boundary=speech.lastIndexOf(' ',480)
+  const cut=boundary>speech.length-480?boundary:470
+  return [speech.slice(0,cut),speech.slice(cut).trim()]
+}
 async function say(speech,id){
   const started=performance.now()
   const language=saved.language, speaker=currentVoice(), tone=delivery()
   state('Preparing voice','You can interrupt anytime')
   try{
-    const result=await api('speak',{speech,speaker,tone})
+    const [opening,rest]=clipsFor(speech)
+    const result=await api('speak',{speech:opening,speaker,tone})
     if(id!==ticket)return
-    player.src='data:audio/wav;base64,'+result.audio
-    player.onended=()=>{if(id===ticket){document.body.classList.remove('speaking');idle()}}
-    setRate(player)
-    await player.play()
+    async function playClip(clip,final){
+      if(id!==ticket)return
+      player.src='data:audio/wav;base64,'+clip.audio
+      player.onended=final
+      setRate(player)
+      await player.play()
+    }
+    function done(){
+      if(id!==ticket)return
+      document.body.classList.remove('speaking')
+      idle()
+    }
+    let tail
+    async function continueReply(){
+      if(id!==ticket)return
+      const next=await tail
+      if(id!==ticket)return
+      if(!next){
+        done()
+        state('Voice paused','Tap Replay to hear the full reply.')
+        return
+      }
+      try{await playClip(next,done)}catch{done()}
+    }
+    const playing=playClip(result,rest?continueReply:done)
+    if(rest)tail=api('speak',{speech:rest,speaker,tone}).catch(()=>null)
+    await playing
     if(id!==ticket)return
-    lastSample={language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:speech.length}
+    lastSample={language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
     document.body.classList.add('speaking')
     state('Speaking','Speak over Ripple or tap the mic to interrupt')
   }catch(e){
@@ -183,9 +219,11 @@ function remember(card){
   saved.cards=[{concept:card.concept.slice(0,80),question:card.question.slice(0,220),answer:card.answer.slice(0,220),due:Date.now()+days*86400000},...saved.cards.filter(c=>c.concept!==card.concept)].slice(0,60)
   persist()
 }
-async function ask(text){
+async function ask(text,asrMs=0){
   if(!text.trim())return
   const id=cancel()
+  const thoughtStart=performance.now()
+  timings={asrMs}
   document.body.classList.add('session')
   ui('lesson').hidden=false
   bubble('user',text)
@@ -195,6 +233,7 @@ async function ask(text){
     const turn=await api('think',{history:history.slice(-14),memories:{cards,reviewed}})
     if(id!==ticket)return
     if(turn.action==='review')reviewed=true
+    timings.thinkMs=Math.round(performance.now()-thoughtStart)
     latest=turn.speech
     bubble('assistant',latest)
     remember(turn.memory)
@@ -241,13 +280,19 @@ async function startVoice(){
       document.body.classList.remove('recording')
       ui('mic').setAttribute('aria-label','Record manually')
       const id=cancel()
-      state('Transcribing','Turning your speech into text…')
+      ui('mic').disabled=true
+      const started=performance.now()
+      state('Transcribing','Sending your recording…')
       try{
         const result=await api('listen',{audio})
         if(id!==ticket)return
-        if(result.text.trim())ask(result.text)
+        if(result.text?.trim())ask(result.text,Math.round(performance.now()-started))
         else state('Listening','I missed that. Tap the mic to record manually.')
-      }catch(e){failed(id,e)}
+      }catch(e){
+        if(id===ticket)state('Transcription failed','Tap the mic to retry manually. '+e.message)
+      }finally{
+        if(voice===v)ui('mic').disabled=false
+      }
     },showLevel,inputProblem)
     if(voice!==v)return
     ui('mic').disabled=false
@@ -266,6 +311,7 @@ async function startVoice(){
   }
 }
 ui('mic').onclick=()=>{
+  if(voice?.transcribing)return
   if(voice?.capturing)return voice.finish()
   cancel()
   if(!voice)startVoice()
@@ -324,7 +370,7 @@ ui('settings').onclick=()=>{
     const {language,speaker,tone,speed,wait,length}=lastSample
     const test=document.createElement('section')
     test.innerHTML='<h2>Rate the last voice reply</h2><p></p><button>Clear and natural</button><button>Awkward pauses</button><button>Pronunciation issue</button><button>Too fast</button>'
-    test.querySelector('p').textContent=language+' · '+speed+'× · '+wait+' ms from speech request to playback'
+    test.querySelector('p').textContent=language+' · '+speed+'× · Last turn in milliseconds: '+(timings.asrMs?'transcription '+timings.asrMs+' · ':'')+'thinking '+(timings.thinkMs||0)+' · voice to playback '+wait
     test.onclick=event=>{
       if(event.target.tagName!=='BUTTON')return
       const note=document.createElement('textarea')
