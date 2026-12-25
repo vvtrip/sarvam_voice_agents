@@ -36,3 +36,11 @@ Run `python -m unittest discover -s tests` from the project root for offline tes
 ## Data and pilot limits
 
 Audio and lesson context go through the server to Sarvam. The app keeps recent turns in tab memory and saves concepts and preferences in browser local storage. Use My learning to delete cards. Disable memory in settings to stop recalling and saving cards. End voice session before handing off your phone. Microphone turns are limited to about 25 seconds. Public demo requests use the owner's API credits. The per-instance throttle is best effort.
+
+## Observability and batch feedback
+
+Set LANGSMITH_API_KEY, LANGSMITH_PROJECT and LANGSMITH_TRACING=true on the server. The private project groups speech recognition, the teaching decision and speech generation into a trace. Stage metrics include timings, response lengths, action and status. The app excludes lesson text, saved cards, raw audio and learner identifiers from traces. Missing or unreachable tracing does not block the tutor.
+
+Create a private LangSmith dataset named after the project followed by " - Voice feedback". Set its ID as LANGSMITH_FEEDBACK_DATASET on the server. After a reply, open Voice settings, choose a rating and press Save feedback. The private dataset stores one observation per rated opening clip, including its technical parameters and speech request ID. Learners choose whether to submit. Review ratings before sharing.
+
+To export all submitted ratings, run python scripts/export_feedback.py locally with the same environment loaded. The private CSV is ignored by Git. You can also use the dataset in LangSmith to review individual examples.
