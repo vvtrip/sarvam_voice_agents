@@ -2,7 +2,7 @@
   "regions": ["bom1"],
   "functions": {
     "api/tutor.py": {
-      "includeFiles": "{api/lesson.txt,public/voices.json}",
+      "includeFiles": "{api/lesson.txt,public/voices.json,observability.py}",
       "maxDuration": 90
     }
   }

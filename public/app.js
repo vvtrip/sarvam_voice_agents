@@ -219,6 +219,10 @@ function cancel(){
   document.body.classList.remove('speaking')
   return ticket
 }
+// Each spoken question spans independent serverless requests.
+function startTrace(){
+  return {id:crypto.randomUUID(),start:Date.now(),first:true}
+}
 async function api(op,params){
   pending=new AbortController()
   const response=await fetch('/api/tutor',{method:'POST',signal:pending.signal,
@@ -243,13 +247,13 @@ function clipsFor(speech){
   const cut=boundary>speech.length-480?boundary:470
   return [speech.slice(0,cut),speech.slice(cut).trim()]
 }
-async function say(speech,id,language=saved.language,speaker=currentVoice()){
+async function say(speech,id,language=saved.language,speaker=currentVoice(),trace=startTrace()){
   const started=performance.now()
   const tone=delivery()
   state('Preparing voice','Tap the mic to interrupt')
   try{
     const [opening,rest]=clipsFor(speech)
-    const result=await api('speak',{speech:opening,language,speaker,tone})
+    const result=await api('speak',{speech:opening,language,speaker,tone,trace:{...trace,last:!rest}})
     if(id!==ticket)return
     async function playClip(clip,final){
       if(id!==ticket)return
@@ -276,10 +280,10 @@ async function say(speech,id,language=saved.language,speaker=currentVoice()){
       try{await playClip(next,done)}catch{done()}
     }
     const playing=playClip(result,rest?continueReply:done)
-    if(rest)tail=api('speak',{speech:rest,language,speaker,tone}).catch(()=>null)
+    if(rest)tail=api('speak',{speech:rest,language,speaker,tone,trace:{...trace,first:false,last:true}}).catch(()=>null)
     await playing
     if(id!==ticket)return
-    lastSample={language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
+    lastSample={receipt:result.receipt,language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
     document.body.classList.add('speaking')
     state('Speaking','Tap the mic to interrupt and start recording')
   }catch(e){
@@ -292,7 +296,7 @@ function remember(card){
   saved.cards=[{concept:card.concept.slice(0,80),question:card.question.slice(0,220),answer:card.answer.slice(0,220),due:Date.now()+days*86400000},...saved.cards.filter(c=>c.concept!==card.concept)].slice(0,60)
   persist()
 }
-async function ask(text,asrMs=0){
+async function ask(text,asrMs=0,trace=startTrace()){
   if(voice)return
   if(!text.trim())return
   const id=cancel()
@@ -305,7 +309,7 @@ async function ask(text,asrMs=0){
   state('Thinking','Working through your question…')
   try{
     const cards=saved.remember ? saved.cards.slice().sort((a,b)=>a.due-b.due).slice(0,5).map(c=>({...c,due:c.due<=Date.now()})) : []
-    const turn=await api('think',{language,speaker,history:history.slice(-14),memories:{cards,reviewed}})
+    const turn=await api('think',{trace:{...trace,last:false},language,speaker,history:history.slice(-14),memories:{cards,reviewed}})
     if(id!==ticket)return
     if(turn.action==='review')reviewed=true
     timings.thinkMs=Math.round(performance.now()-thoughtStart)
@@ -313,7 +317,7 @@ async function ask(text,asrMs=0){
     bubble('assistant',latest)
     remember(turn.memory)
     ui('replay').disabled=false
-    await say(latest,id,language,speaker)
+    await say(latest,id,language,speaker,{...trace,first:false})
   }catch(e){failed(id,e)}
 }
 function endVoice(){
@@ -360,13 +364,14 @@ async function submitRecording(clips){
   ui('mic').disabled=true
   try{
     const transcript=[]
+    const trace=startTrace()
     for(const [i,audio] of clips.entries()){
       state('Transcribing',clips.length===1?'Reading your question…':'Transcribing part '+(i+1)+' of '+clips.length)
-      const result=await api('listen',{audio})
+      const result=await api('listen',{audio,trace:{...trace,first:i===0,last:false}})
       if(id!==ticket)return
       if(result.text?.trim())transcript.push(result.text.trim())
     }
-    if(transcript.length)ask(transcript.join(' '),Math.round(performance.now()-started))
+    if(transcript.length)ask(transcript.join(' '),Math.round(performance.now()-started),{...trace,first:false})
     else state('No words recognised','Tap the microphone and try again.')
   }catch(error){
     if(id===ticket)state('Transcription failed',error.message)
@@ -455,22 +460,53 @@ ui('settings').onclick=()=>{
 <button id="preview">▶ Preview voice</button>
 <small id="message" role="status"></small>
 <label><input type="checkbox" id="remember"> Remember concepts on this device</label>
-<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End &amp; send turns off the microphone before uploading your recording. Saved cards stay in this browser and can be included in later questions.</p></details>`)
+<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. LangSmith receives timing, language, response lengths, teaching actions and error categories. End &amp; send turns off the microphone before uploading your recording. Saved cards stay in this browser and can be included in later questions.</p></details>`)
   setupVoice()
   if(lastSample){
-    const {language,speaker,tone,speed,wait,length}=lastSample
+    const clip=lastSample
+    const {language,speed,wait}=clip
     const test=document.createElement('section')
-    test.innerHTML='<h2>Rate the last voice reply</h2><p></p><button>Clear and natural</button><button>Awkward pauses</button><button>Pronunciation issue</button><button>Too fast</button>'
+    test.innerHTML='<h2>Voice feedback</h2><small>Save your rating in Ripple’s private LangSmith dataset. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
     test.querySelector('p').textContent=language+' · '+speed+'× · Last turn in milliseconds: '+(timings.asrMs?'transcription '+timings.asrMs+' · ':'')+'thinking '+(timings.thinkMs||0)+' · voice to playback '+wait
-    test.onclick=event=>{
-      if(event.target.tagName!=='BUTTON')return
-      const note=document.createElement('textarea')
-      note.readOnly=true
-      note.setAttribute('aria-label','Beta feedback to copy')
-      note.value="Sarvam’s latest TTS model | "+speaker+' | '+tone+' | '+language+' | '+speed+'× | '+length+' characters | '+wait+' ms including network and playback start | '+event.target.textContent
-      test.replaceChildren('Copy this observation for the feedback form.',note)
-      note.select()
+    const message=document.createElement('small')
+    message.setAttribute('role','status')
+    if(clip.saved){
+      message.textContent='Thanks! Saved for the next batch.'
+    }else if(!clip.receipt){
+      message.textContent='Feedback unavailable for this clip.'
+    }else{
+      const select=document.createElement('select')
+      select.setAttribute('aria-label','Rate the opening voice clip')
+      select.add(new Option('Rate the opening clip…',''))
+      for(const label of ['Clear and natural','Awkward pauses','Pronunciation issue','Too fast']){
+        select.add(new Option(label,label))
+      }
+      const save=document.createElement('button')
+      save.disabled=true
+      save.textContent='Save feedback'
+      select.onchange=e=>{
+        e.stopPropagation()
+        save.disabled=!select.value
+      }
+      save.onclick=async()=>{
+        save.disabled=select.disabled=true
+        message.textContent='Saving…'
+        try{
+          const response=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({op:'feedback',receipt:clip.receipt,rating:select.value,speed,wait_ms:wait})})
+          if(!response.ok || !(await response.json()).saved)throw Error('Save failed')
+          clip.saved=true
+          message.textContent='Thanks! Saved for the next batch.'
+          save.remove()
+          select.remove()
+        }catch{
+          save.disabled=select.disabled=false
+          message.textContent='Could not save. Try again or rate a new reply.'
+        }
+      }
+      test.append(select,save)
     }
+    test.append(message)
     ui('panel').append(test)
   }
   for(const [key,label] of Object.entries(languages))ui('lang').add(new Option(label,key))

@@ -13,6 +13,8 @@ from threading import Lock
 
 from sarvamai import SarvamAI
 
+from observability import publish, receipt, save_feedback
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((ROOT / "public/voices.json").read_text(encoding="utf-8"))
 PROMPT = Path(__file__).with_name("lesson.txt").read_text(encoding="utf-8")
@@ -121,7 +123,12 @@ def synthesise(client, data, language):
     )
     if getattr(result, "warnings", None):
         logging.warning("Speech warning on request %s", getattr(result, "request_id", "unknown"))
-    return {"audio": result.audios[0]}
+    rating_token = receipt({
+        "speaker": speaker, "language": language,
+        "expression": cue.strip("<>") or "natural", "characters": len(text),
+        "request_id": getattr(result, "request_id", None),
+    })
+    return {"audio": result.audios[0], "receipt": rating_token}
 
 
 FIELDS = (
@@ -181,6 +188,8 @@ def respond(client, data):
         return {"text": result.transcript or ""}
     if op == "speak" and isinstance(data.get("speech"), str):
         return synthesise(client, data, language)
+    if op == "feedback":
+        return save_feedback(data)
     if op == "topics":
         return suggest(client, data, language)
     if op == "think":
@@ -208,8 +217,12 @@ class handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+        self.wfile.flush()
+        if hasattr(self, "trace_data") and self.trace_data.get('op') != 'feedback':
+            publish(self.trace_data, result, self.trace_start, status)
 
     def do_POST(self):
+        self.trace_start = time.time()
         if not allowed(self.headers.get("x-real-ip", self.client_address[0])):
             return self.reply(429, {"error": "Pause and try again in a minute."})
         if not os.getenv("SARVAM_API_KEY") or not os.getenv("SARVAM_TTS_MODEL"):
@@ -221,6 +234,7 @@ class handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Invalid request.")
+            self.trace_data = data
             client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"], timeout=65)
             result = respond(client, data)
         except (ValueError, TypeError):
