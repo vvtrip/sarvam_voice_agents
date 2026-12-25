@@ -2,16 +2,26 @@
 
 **[Try Ripple in Chrome](https://ripple-voice-tutor.vercel.app)** · Sarvam Year-End Hackathon · Track 04 · Learn a New Skill
 
+**[Watch the 75-second lesson](https://ripple-voice-tutor.vercel.app/demo.mp4)** · [Language test results](docs/language-check.md)
+
+[![Ripple lesson replay: can you explain why food cooks faster under pressure?](public/lesson-cover.jpg)](https://ripple-voice-tutor.vercel.app/demo.mp4)
+
+The video replays an actual lesson through the speech and tutor APIs. It uses synthetic voices for the learner and tutor, illustrated screens and abridged replies. To try the same question live, tap **Try the pressure cooker lesson** on the home screen.
+
 Ask a question, interrupt the explanation and try explaining it back. Ripple listens to your reasoning, gives a hint when you get stuck and saves a practice question you can revisit later. Run it in Chrome on a phone or desktop. You can also type every turn.
 
 ## Try a lesson in 60 seconds
 
 1. Tap the **mic** and allow access. Ask **“Why does food cook faster in a pressure cooker?”** Watch the waveform and timer. Pause to think, then tap **End & send**.
 2. Tap the mic while Ripple is talking and say **“Wait, I thought water always boils at 100 degrees.”** Tap **End & send** again. Listen for how the tutor changes its explanation.
-3. Tap **Quiz me**. Try applying the same idea to cooking on a mountain. Explain your reasoning, then ask for a hint if you get stuck.
-4. Open **My learning** to practise a saved concept. Use **New topic** to start another conversation.
+3. Tap **Start** beside **Teach it back**. Say “The lid traps steam.” Listen to the hint and explain the link between pressure, boiling point and temperature in a second attempt.
+4. Compare your two explanations, then open **My learning** and choose **See both attempts**. With memory on, Ripple keeps the comparison on this browser and schedules the concept for independent review the next day.
 
 **Want a surprise?** Tap **Shuffle** to explore a new set of questions. Ripple generates suggestions across 30 subjects and skips the 24 most recent titles on this browser. A local question bank keeps Shuffle available when generation is slow.
+
+## Teach it back
+
+A learner can repeat “the cooker traps steam” without understanding why the food cooks faster. Ripple asks what changes between trapped steam and hotter water, then shows the learner’s own two attempts together. The learner can see exactly what they added. A hinted attempt stays due for practice the following day.
 
 ## How Ripple chooses what to do
 
@@ -115,7 +125,7 @@ After installing dependencies, run these commands from the repository root. The 
 
 ```sh
 python -m unittest discover -s tests
-node --test tests/mic.test.cjs tests/topics.test.cjs
+node --test tests/*.cjs
 ```
 
 For a live check, ask the same question by text and voice. Pause for five seconds during recording and confirm it waits for **End & send**. Check that your question appears in the conversation before the spoken response starts.
