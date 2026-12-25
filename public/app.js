@@ -1,3 +1,5 @@
+import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
+
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
 const input=$('input')
@@ -215,6 +217,9 @@ function bubble(role,content){
   ui('turns').scrollTop=ui('turns').scrollHeight
 }
 function cancel(){
+  if(document.body.classList.contains('speaking') && lessonThread.turns){
+    lessonThread.interrupted=true
+  }
   ui('beginChallenge').disabled=false
   ticket++
   pending?.abort()
@@ -225,6 +230,13 @@ function cancel(){
   return ticket
 }
 // Each spoken question spans independent serverless requests.
+let lessonThread={}
+const depthSelect=ui('depth')
+depthSelect.value=saved.depth||'auto'
+depthSelect.onchange=()=>{
+  saved.depth=depthSelect.value
+  persist()
+}
 let openingQuestion=""
 function startTrace(){
   return {id:crypto.randomUUID(),start:Date.now(),first:true,opening:openingQuestion}
@@ -243,23 +255,13 @@ function failed(id,error){
 }
 let lastSample
 let timings={}
-function clipsFor(speech){
-  // Start speaking a complete sentence while the rest is being synthesised.
-  const first=speech.match(/^.{18,125}?[.!?।](?=\s)/u)?.[0]
-  if(first && speech.length-first.length>=28 && speech.length-first.length<=480)
-    return [first,speech.slice(first.length).trim()]
-  if(speech.length<=480)return [speech]
-  const boundary=speech.lastIndexOf(' ',480)
-  const cut=boundary>speech.length-480?boundary:470
-  return [speech.slice(0,cut),speech.slice(cut).trim()]
-}
 async function say(speech,id,language=saved.language,speaker=currentVoice(),trace=startTrace()){
   const started=performance.now()
   const tone=delivery()
   state('Preparing voice','Tap the mic to interrupt')
   try{
-    const [opening,rest]=clipsFor(speech)
-    const result=await api('speak',{speech:opening,language,speaker,tone,trace:{...trace,last:!rest}})
+    const [opening,...rest]=clipsFor(speech)
+    const result=await api('speak',{speech:opening,language,speaker,tone,trace:{...trace,last:rest.length===0}})
     if(id!==ticket)return
     async function playClip(clip,final){
       if(id!==ticket)return
@@ -270,23 +272,35 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
     }
     function done(){
       if(id!==ticket)return
+      lessonThread.interrupted=false
       document.body.classList.remove('speaking')
       idle()
     }
+    // Limit lookahead to one clip and honour interruption between clips.
+    function prepare(index){
+      if(index>=rest.length || id!==ticket)return null
+      return api('speak',{speech:rest[index],language,speaker,tone,
+        trace:{...trace,first:false,last:index===rest.length-1}}).catch(()=>null)
+    }
     let tail
-    async function continueReply(){
+    async function resumeAt(index){
       if(id!==ticket)return
       const next=await tail
       if(id!==ticket)return
       if(!next){
         done()
+        lessonThread.interrupted=true
         state('Voice paused','Tap Replay to hear the full reply.')
         return
       }
-      try{await playClip(next,done)}catch{done()}
+      const more=index+1<rest.length
+      tail=more?prepare(index+1):null
+      try{
+        await playClip(next,more?()=>resumeAt(index+1):done)
+      }catch{done()}
     }
-    const playing=playClip(result,rest?continueReply:done)
-    if(rest)tail=api('speak',{speech:rest,language,speaker,tone,trace:{...trace,first:false,last:true}}).catch(()=>null)
+    const playing=playClip(result,rest.length?()=>resumeAt(0):done)
+    tail=prepare(0)
     await playing
     if(id!==ticket)return
     lastSample={receipt:result.receipt,language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
@@ -386,12 +400,12 @@ async function ask(text,asrMs=0,trace=startTrace()){
   bubble('user',text)
   state('Thinking','Working through your question…')
   try{
-    const cards=saved.remember ? saved.cards.slice().sort((a,b)=>a.due-b.due).slice(0,5)
-      .map(({concept,question,answer,due})=>({concept,question,answer,due:due<=Date.now()})) : []
+    const {history:recent,cards}=lessonContext(history,lessonThread,saved.cards,saved.remember)
     const stage=challenge && challenge.attempts.length<2 ? (challenge.attempts.length?'second':'first') : null
     ui('beginChallenge').disabled=true
-    const turn=await api('think',{teachBack:stage,trace:{...trace,last:false},language,speaker,history:history.slice(-14),memories:{cards,reviewed}})
+    const turn=await api('think',{teachBack:stage,trace:{...trace,last:false},language,speaker,depth:depthSelect.value,thread:lessonThread,history:recent,memories:{cards,reviewed}})
     if(id!==ticket)return
+    lessonThread=advanceLesson(lessonThread,turn,text)
     if(turn.action==='review')reviewed=true
     timings.thinkMs=Math.round(performance.now()-thoughtStart)
     latest=turn.speech
@@ -507,6 +521,7 @@ window.addEventListener('pagehide',endVoice)
 function reset(){
   endVoice()
   history=[]
+  lessonThread={}
   openingQuestion=""
   latest=''
   challenge=null

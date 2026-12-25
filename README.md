@@ -65,9 +65,11 @@ Ripple uses **four model configurations** across five tasks. All calls run on th
 
 ### Lesson generation
 
-`think` calls `chat.completions` in JSON mode with thinking disabled and a 900-token output budget. The request includes the selected teaching style, up to 14 recent messages and up to five saved cards when memory is enabled. The response supplies the action, spoken answer, topic and review information.
+Use the depth menu to choose Auto, Brief, Standard or In depth. Asking “explain in detail” or “briefly” overrides the setting for that turn. The first teach-back hint stays short. Standard explanations target 55–90 words and detailed ones target 110–190. Simple replies can be shorter.
 
-The server checks for a usable answer, language drift and speech length. If the response is too long, Ripple keeps complete sentences within 480 characters when possible. A malformed lesson or an upstream HTTP 500, 502, 503 or 504 triggers a conversational retry with a 240-token budget. If that answer is malformed or drifts out of English, a final attempt uses the latest three messages. These retries reuse the text and never repeat transcription.
+`think` sends up to 14 recent messages alongside the original goal, six recent takeaways, the running example, difficulty and pending question. New topic or a reload clears this working memory. With memory enabled, up to three related saved cards can also inform the answer.
+
+JSON generation allows 1,050 tokens or 1,500 for detailed replies. Ripple checks the spoken field, language and exact repetition, and trims oversized answers at sentence boundaries within 360, 900 or 1,800 characters depending on depth. A conversational retry uses 360 or 680 tokens. A final fallback uses the latest three messages. Retries reuse the transcript.
 
 ### Question generation
 
@@ -75,7 +77,7 @@ The server checks for a usable answer, language drift and speech length. If the 
 
 ### Speech synthesis
 
-`speak` calls `text_to_speech.convert` with the selected language and speaker. It allows one optional expression cue per clip and enforces the 500-character limit including the cue. The first clip can play while the second is being prepared. Browser playback speed is independent of the synthesis request.
+`speak` calls `text_to_speech.convert` with the selected language and speaker. It allows one optional expression cue per clip and enforces the 500-character limit including the cue. The first clip can play while the next is being prepared. Longer replies play in sequence, with up to 480 characters of lesson text per clip. Browser playback speed is independent of the synthesis request.
 
 The [voice catalogue](public/voices.json) lists 32 speaker presets across nine language-specific groups. Malayalam and Odia use the English speaker list while retaining their selected language code. All eleven language choices use the same synthesis model. The server sets synthesis pace to 1.0 by default and accepts 0.85 for slower clips. Speaker presets, expressions and teaching styles are configuration choices.
 
@@ -125,7 +127,7 @@ After installing dependencies, run these commands from the repository root. The 
 
 ```sh
 python -m unittest discover -s tests
-node --test tests/*.cjs
+node --test tests/*.cjs tests/*.mjs
 ```
 
 For a live check, ask the same question by text and voice. Pause for five seconds during recording and confirm it waits for **End & send**. Check that your question appears in the conversation before the spoken response starts.

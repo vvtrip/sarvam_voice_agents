@@ -67,6 +67,27 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(self.client.chat.completions.call_count, 3)
         self.client.speech_to_text.transcribe.assert_not_called()
 
+    def test_context_and_answer_depth_are_available_beyond_the_history_window(self):
+        reply=Mock()
+        reply.message.content='{"speech":"'+('Steam changes the boiling point. '*37)+'","thread":{"takeaway":"Steam raises pressure"}}'
+        self.client.chat.completions.return_value.choices=[reply]
+        question={"role":"user","content":"Please explain in detail."}
+        result=respond(self.client,{"op":"think","history":[question],"thread":{"goal":"Cooking at altitude"}})
+        self.assertGreater(len(result["speech"]),900)
+        system=self.client.chat.completions.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("Cooking at altitude",system)
+        self.assertIn("1800",system)
+        self.assertEqual(result["thread"]["takeaway"],"Steam raises pressure")
+
+    def test_brief_preference_respects_sentence_boundaries(self):
+        choice=Mock()
+        choice.message.content='{"speech":"'+'This is a short explanation. '*32+'"}'
+        self.client.chat.completions.return_value.choices=[choice]
+        result=respond(self.client,{"op":"think","depth":"brief",
+                                   "history":[{"role":"user","content":"Why does it happen?"}]})
+        self.assertLessEqual(len(result["speech"]),360)
+        self.assertTrue(result["speech"].endswith("."))
+
     def test_oversized_lesson_stops_at_a_complete_sentence(self):
         choice = Mock()
         choice.message.content = '{"speech":"' + 'Light travels in straight lines. '*34 + '"}'
@@ -74,7 +95,8 @@ class VoiceTests(unittest.TestCase):
         lesson = respond(self.client, {
             "op":"think", "history":[{"role":"user","content":"How do shadows work?"}],
         })
-        self.assertLessEqual(len(lesson["speech"]),480)
+        self.assertGreater(len(lesson["speech"]),480)
+        self.assertLessEqual(len(lesson["speech"]),900)
         self.assertTrue(lesson["speech"].endswith("."))
         self.client.chat.completions.assert_called_once()
 
