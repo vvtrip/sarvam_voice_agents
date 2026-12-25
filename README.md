@@ -44,3 +44,7 @@ Set LANGSMITH_API_KEY, LANGSMITH_PROJECT and LANGSMITH_TRACING=true on the serve
 Create a private LangSmith dataset named after the project followed by " - Voice feedback". Set its ID as LANGSMITH_FEEDBACK_DATASET on the server. After a reply, open Voice settings, choose a rating and press Save feedback. The private dataset stores one observation per rated opening clip, including its technical parameters and speech request ID. Learners choose whether to submit. Review ratings before sharing.
 
 To export all submitted ratings, run python scripts/export_feedback.py locally with the same environment loaded. The private CSV is ignored by Git. You can also use the dataset in LangSmith to review individual examples.
+
+### Question titles in LangSmith
+
+Voice settings → Include my questions in LangSmith is off by default. Enabling it shares the questions typed or transcribed after activation. The first shared question titles the root of each subsequent turn until New topic. The root Input contains first_question and question. Each voice transcription span can show the corresponding transcript. Titles are shortened for readability. Basic masking of email addresses, long numbers and token-like strings is best effort. Recordings, tutor replies and memory cards are excluded. Disabling sharing stops future question logging. Earlier metadata-only traces have no recoverable questions.

@@ -1,10 +1,11 @@
-"""Server-only LangSmith telemetry. Send numeric metrics and fixed labels only."""
+"""Server-side metrics, with optional sharing of learner questions."""
 import base64
 import hashlib
 import hmac
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -21,6 +22,15 @@ ACTIONS = ("teach", "assess", "clarify", "practice", "review")
 
 def stamp(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+
+
+def question_text(value):
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())[:600]
+    text = re.sub(r"[^\s@]+@[^\s@]+", "[email]", text)
+    text = re.sub(r"(?<!\w)\+?\d[\d ()-]{7,}\d", "[number]", text)
+    return re.sub(r"(?i)\b(?:sk-|lsv2_|Bearer\s+)\S+", "[secret]", text)
 
 
 def build_runs(data, result, started, ended, status, secret):
@@ -56,6 +66,25 @@ def build_runs(data, result, started, ended, status, secret):
         outputs["audio_bytes"] = len(result.get("audio",""))*3//4
     if op == "topics":
         outputs["questions"] = len(result.get("questions",[]))
+    # Never copy the history, even when question sharing is enabled.
+    opening = current = ""
+    if context.get("shareQuestion") is True:
+        opening = question_text(context.get("opening"))
+        if op == "listen":
+            current = question_text(result.get("text"))
+            if current:
+                outputs["transcript"] = current
+        elif op == "think":
+            users = [t for t in (data.get("history") or []) if isinstance(t,dict) and t.get("role")=="user"]
+            if users:
+                current = question_text(users[-1].get("content"))
+                metrics["question"] = current
+        opening = opening or current
+    title = (opening[:92]+"…") if len(opening)>96 else opening
+    details = {"language":language}
+    if opening:
+        details["first_question"] = opening
+        details["question"] = current or opening
     project = os.getenv("LANGSMITH_PROJECT") or "Ripple"
     common = {"session_name":project, "trace_id":str(root), "run_type":"chain"}
     span = dict(common, id=str(child), name=name, parent_run_id=str(root),
@@ -67,16 +96,20 @@ def build_runs(data, result, started, ended, status, secret):
     batch = {"post":[],"patch":[]}
     if context.get("first",True):
         parent = dict(common, id=str(root), name="Ripple · "+name, dotted_order=root_order,
-                      start_time=root_time, inputs={"language":language}, tags=["ripple",op] if op in STAGES else ["ripple"])
+                      start_time=root_time, inputs=details, tags=["ripple",op] if op in STAGES else ["ripple"])
         if op == "listen":
             parent["name"]="Ripple · Spoken lesson"
         elif op == "think":
             parent["name"]="Ripple · Typed lesson"
+        if title:
+            parent["name"]=title
         batch["post"].append(parent)
     batch["post"].append(span)
     if status>=400 or context.get("last",True) or op in ("listen", "think"):
         # A browser can stop mid-turn. Later stages extend the end time.
         end["outputs"]["complete"] = status>=400 or context.get("last",True)
+        if title and op in ("think","listen"):
+            end.update(name=title,inputs=details)
         batch["patch"].append(dict(end,id=str(root),trace_id=str(root),dotted_order=root_order))
     return batch
 

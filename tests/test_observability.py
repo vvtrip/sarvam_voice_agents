@@ -7,6 +7,24 @@ from observability import build_runs, publish
 
 
 class TracingTests(unittest.TestCase):
+    def test_opted_in_lessons_use_question_title_and_current_input(self):
+        initial = "How do fireflies glow?"
+        for op in ("think","listen"):
+            data = {"op":op, "trace":{"shareQuestion":True},
+                    "history":[{"role":"user","content":initial}],"audio":"PRIVATE"}
+            batch = build_runs(data, {"text":initial}, 1700000000, 1700000001, 200, "test")
+            self.assertEqual(batch["post"][0]["name"], initial)
+            self.assertEqual(batch["post"][0]["inputs"]["question"], initial)
+            self.assertNotIn("PRIVATE",json.dumps(batch))
+
+        data = {"op":"think","trace":{"shareQuestion":True,"opening":initial},
+                "history":[{"role":"assistant","content":"PRIVATE"},
+                           {"role":"user","content":"How about in winter?"}]}
+        batch = build_runs(data, {}, 1700000000,1700000001,200,"test")
+        self.assertEqual(batch["post"][0]["name"],initial)
+        self.assertEqual(batch["post"][0]["inputs"]["question"],"How about in winter?")
+        self.assertNotIn("PRIVATE",json.dumps(batch))
+
     def test_linked_operations_only_include_safe_metadata(self):
         trace_id = str(uuid4())
         spans = []

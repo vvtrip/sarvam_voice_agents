@@ -220,8 +220,9 @@ function cancel(){
   return ticket
 }
 // Each spoken question spans independent serverless requests.
+let openingQuestion=""
 function startTrace(){
-  return {id:crypto.randomUUID(),start:Date.now(),first:true}
+  return {id:crypto.randomUUID(),start:Date.now(),first:true,shareQuestion:saved.shareQuestion===true,opening:openingQuestion}
 }
 async function api(op,params){
   pending=new AbortController()
@@ -300,6 +301,10 @@ async function ask(text,asrMs=0,trace=startTrace()){
   if(voice)return
   if(!text.trim())return
   const id=cancel()
+  if(trace.shareQuestion && saved.shareQuestion){
+    openingQuestion ||= text.trim().slice(0,600)
+    trace.opening=openingQuestion
+  }
   const language=saved.language, speaker=currentVoice()
   const thoughtStart=performance.now()
   timings={asrMs}
@@ -418,6 +423,7 @@ window.addEventListener('pagehide',endVoice)
 function reset(){
   endVoice()
   history=[]
+  openingQuestion=""
   latest=''
   reviewed=false
   ui('turns').replaceChildren()
@@ -460,6 +466,8 @@ ui('settings').onclick=()=>{
 <button id="preview">▶ Preview voice</button>
 <small id="message" role="status"></small>
 <label><input type="checkbox" id="remember"> Remember concepts on this device</label>
+<label><input type="checkbox" id="shareQuestion"> Include my questions in LangSmith</label>
+<small>Optional. Shares typed questions and voice transcripts with Ripple’s creator in LangSmith. The opening question becomes the trace title. Keep private details out. No recording is sent to LangSmith.</small>
 <details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. LangSmith receives timing, language, response lengths, teaching actions and error categories. End &amp; send turns off the microphone before uploading your recording. Saved cards stay in this browser and can be included in later questions.</p></details>`)
   setupVoice()
   if(lastSample){
@@ -512,6 +520,7 @@ ui('settings').onclick=()=>{
   for(const [key,label] of Object.entries(languages))ui('lang').add(new Option(label,key))
   ui('lang').value=saved.language
   ui('pace').value=saved.pace
+  ui('shareQuestion').checked=saved.shareQuestion===true
   ui('remember').checked=saved.remember
   ui('panel').onchange=event=>{
     stopSample()
@@ -526,6 +535,8 @@ ui('settings').onclick=()=>{
     showVoices()
     ui('message').textContent='Saved on this device'
     changeSpeed(Number(ui('pace').value))
+    saved.shareQuestion=ui('shareQuestion').checked
+    if(!saved.shareQuestion)openingQuestion=""
     saved.remember=ui('remember').checked
     displayCards()
     persist()
