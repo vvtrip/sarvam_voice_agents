@@ -1,4 +1,4 @@
-"""Server-side metrics, with optional sharing of learner questions."""
+"""Server-only lesson traces and signed voice feedback."""
 import base64
 import hashlib
 import hmac
@@ -27,7 +27,7 @@ def stamp(seconds):
 def question_text(value):
     if not isinstance(value, str):
         return ""
-    text = " ".join(value.split())[:600]
+    text = " ".join(value.split())[:900]
     text = re.sub(r"[^\s@]+@[^\s@]+", "[email]", text)
     text = re.sub(r"(?<!\w)\+?\d[\d ()-]{7,}\d", "[number]", text)
     return re.sub(r"(?i)\b(?:sk-|lsv2_|Bearer\s+)\S+", "[secret]", text)
@@ -70,23 +70,24 @@ def build_runs(data, result, started, ended, status, secret):
         outputs["audio_bytes"] = len(result.get("audio",""))*3//4
     if op == "topics":
         outputs["questions"] = len(result.get("questions",[]))
-    # Never copy the history, even when question sharing is enabled.
-    opening = current = ""
-    if context.get("shareQuestion") is True:
-        opening = question_text(context.get("opening"))
-        if op == "listen":
-            current = question_text(result.get("text"))
-            if current:
-                outputs["transcript"] = current
-        elif op == "think":
-            users = [t for t in (data.get("history") or []) if isinstance(t,dict) and t.get("role")=="user"]
-            if users:
-                current = question_text(users[-1].get("content"))
-                metrics["question"] = current
-        opening = opening or current
+    # Trace each new turn once. No audio, previous lesson history or saved cards.
+    current = ""
+    opening = question_text(context.get("opening"))
+    if op == "listen":
+        current = question_text(result.get("text"))
+        if current:
+            outputs["transcript"] = current
+    elif op == "think":
+        history = data.get("history") or []
+        if isinstance(history,list) and history and isinstance(history[-1],dict) and history[-1].get("role")=="user":
+            current = question_text(history[-1].get("content"))
+            metrics["question"] = current
+        if result.get("speech"):
+            outputs["answer"] = question_text(result["speech"])
+    opening = opening or current
     title = (opening[:92]+"…") if len(opening)>96 else opening
     details = {"language":language}
-    if opening:
+    if opening and op in ("listen","think"):
         details["first_question"] = opening
         details["question"] = current or opening
     project = os.getenv("LANGSMITH_PROJECT") or "Ripple"

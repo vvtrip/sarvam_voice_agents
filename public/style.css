@@ -163,3 +163,5 @@ dialog .voice-grid label{margin-bottom:0}
 .demo-actions a:hover,.demo-actions a:focus-visible{text-decoration:underline}
 .demo-actions button{background:#eeefff}
 @media(max-width:520px){.demo-actions{margin-top:13px;gap:3px}}
+.lesson-notice{display:block;font-size:12px;line-height:1.4;max-width:520px;margin:6px auto 0;color:#606378}
+@media (max-width:520px){.lesson-notice{font-size:11px;max-width:320px}}

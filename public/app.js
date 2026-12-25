@@ -29,6 +29,10 @@ function randomOrder(values){
   return copy
 }
 let saved=JSON.parse(localStorage.getItem('ripple-v1')||'{"cards":[],"language":"en-IN","pace":1,"remember":true}')
+if(Object.hasOwn(saved,'shareQuestion')){
+  delete saved.shareQuestion
+  localStorage.setItem('ripple-v1',JSON.stringify(saved))
+}
 const topicCache='ripple-questions-v2'
 let recentTopics=JSON.parse(localStorage.getItem(topicCache)||'[]')
 const queueKey='ripple-next-topics'
@@ -223,7 +227,7 @@ function cancel(){
 // Each spoken question spans independent serverless requests.
 let openingQuestion=""
 function startTrace(){
-  return {id:crypto.randomUUID(),start:Date.now(),first:true,shareQuestion:saved.shareQuestion===true,opening:openingQuestion}
+  return {id:crypto.randomUUID(),start:Date.now(),first:true,opening:openingQuestion}
 }
 async function api(op,params){
   pending=new AbortController()
@@ -372,10 +376,8 @@ async function ask(text,asrMs=0,trace=startTrace()){
   if(voice)return
   if(!text.trim())return
   const id=cancel()
-  if(trace.shareQuestion && saved.shareQuestion){
-    openingQuestion ||= text.trim().slice(0,600)
-    trace.opening=openingQuestion
-  }
+  openingQuestion ||= text.trim().slice(0,600)
+  trace.opening=openingQuestion
   const language=saved.language, speaker=currentVoice()
   const thoughtStart=performance.now()
   timings={asrMs}
@@ -554,15 +556,13 @@ ui('settings').onclick=()=>{
 <button id="preview">▶ Preview voice</button>
 <small id="message" role="status"></small>
 <label><input type="checkbox" id="remember"> Remember concepts on this device</label>
-<label><input type="checkbox" id="shareQuestion"> Include my questions in LangSmith</label>
-<small>Optional. Shares typed questions and voice transcripts with Ripple’s creator in LangSmith. The opening question becomes the trace title. Keep private details out. No recording is sent to LangSmith.</small>
-<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. LangSmith receives timing, language, response lengths, teaching actions and error categories. End &amp; send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.</p></details>`)
+<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End &amp; send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.</p></details>`)
   setupVoice()
   if(lastSample){
     const clip=lastSample
     const {language,speed,wait}=clip
     const test=document.createElement('section')
-    test.innerHTML='<h2>Voice feedback</h2><small>Save your rating in Ripple’s private LangSmith dataset. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
+    test.innerHTML='<h2>Voice feedback</h2><small>Save your rating privately with Ripple’s creator. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
     test.querySelector('p').textContent=language+' · '+speed+'× · Last turn in milliseconds: '+(timings.asrMs?'transcription '+timings.asrMs+' · ':'')+'thinking '+(timings.thinkMs||0)+' · voice to playback '+wait
     const message=document.createElement('small')
     message.setAttribute('role','status')
@@ -608,7 +608,6 @@ ui('settings').onclick=()=>{
   for(const [key,label] of Object.entries(languages))ui('lang').add(new Option(label,key))
   ui('lang').value=saved.language
   ui('pace').value=saved.pace
-  ui('shareQuestion').checked=saved.shareQuestion===true
   ui('remember').checked=saved.remember
   ui('panel').onchange=event=>{
     stopSample()
@@ -623,8 +622,6 @@ ui('settings').onclick=()=>{
     showVoices()
     ui('message').textContent='Saved on this device'
     changeSpeed(Number(ui('pace').value))
-    saved.shareQuestion=ui('shareQuestion').checked
-    if(!saved.shareQuestion)openingQuestion=""
     saved.remember=ui('remember').checked
     displayCards()
     persist()

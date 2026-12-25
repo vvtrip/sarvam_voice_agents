@@ -18,23 +18,31 @@ class TracingTests(unittest.TestCase):
         self.assertTrue(patch["outputs"]["complete"])
         self.assertEqual(root["start_time"],1700000000)
 
-    def test_opted_in_lessons_use_question_title_and_current_input(self):
+    def test_default_lessons_use_question_title_and_current_input(self):
         initial = "How do fireflies glow?"
         for op in ("think","listen"):
-            data = {"op":op, "trace":{"shareQuestion":True},
+            data = {"op":op, "trace":{},
                     "history":[{"role":"user","content":initial}],"audio":"PRIVATE"}
             batch = build_runs(data, {"text":initial}, 1700000000, 1700000001, 200, "test")
             self.assertEqual(batch["post"][0]["name"], initial)
             self.assertEqual(batch["post"][0]["inputs"]["question"], initial)
             self.assertNotIn("PRIVATE",json.dumps(batch))
 
-        data = {"op":"think","trace":{"shareQuestion":True,"opening":initial},
+        data = {"op":"think","trace":{"opening":initial},
                 "history":[{"role":"assistant","content":"PRIVATE"},
                            {"role":"user","content":"How about in winter?"}]}
         batch = build_runs(data, {}, 1700000000,1700000001,200,"test")
         self.assertEqual(batch["post"][0]["name"],initial)
         self.assertEqual(batch["post"][0]["inputs"]["question"],"How about in winter?")
         self.assertNotIn("PRIVATE",json.dumps(batch))
+
+    def test_private_values_are_masked_when_logging_a_turn(self):
+        question="Please explain sales to jane@example.com or +91 1234567890"
+        data={"op":"think", "history":[{"role":"user","content":question}]}
+        batch=build_runs(data,{"speech":"Email jane@example.com for details."},1,2,200,"test")
+        self.assertNotIn("jane@example.com",json.dumps(batch))
+        self.assertNotIn("1234567890",json.dumps(batch))
+        self.assertIn("[email]",batch["post"][-1]["outputs"]["answer"])
 
     def test_linked_operations_only_include_safe_metadata(self):
         trace_id = str(uuid4())
@@ -46,7 +54,7 @@ class TracingTests(unittest.TestCase):
                 "history":[{"content":"PRIVATE"}],
                 "memories":{"cards":["PRIVATE"]},
             }
-            result = {"action":"clarify", "speech":"PRIVATE", "text":"PRIVATE", "audio":"PRIVATE"}
+            result = {"action":"clarify", "speech":"A spoken answer", "text":"A voice question", "audio":"PRIVATE"}
             batch = build_runs(data, result, 1700000000+i, 1700000001+i, 200, "test")
             self.assertNotIn("PRIVATE", json.dumps(batch))
             spans.append(batch["post"][-1])
