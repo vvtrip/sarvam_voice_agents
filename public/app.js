@@ -3,14 +3,81 @@ const ui=(id)=>document.getElementById(id)
 const input=$('input')
 const player=new Audio()
 const languages={'en-IN':'English','hi-IN':'Hindi','mr-IN':'Marathi','ta-IN':'Tamil','te-IN':'Telugu','bn-IN':'Bengali','gu-IN':'Gujarati','kn-IN':'Kannada','ml-IN':'Malayalam','pa-IN':'Punjabi','od-IN':'Odia'}
-const topics=[
- ['Why do planets stay in orbit?','Where does time go near a black hole?','Why is the sky blue?','How do airplanes fly?'],
- ['Why do we dream?','Why do songs get stuck in my head?','How do habits form?','Why do we procrastinate?'],
- ['How do plants talk to each other?','How do birds find their way home?','Why do leaves change colour?','How do mountains form?'],
- ['How does inflation work?','What is compound interest?','Why do currencies change value?','How do banks make money?']
+// Keep a shuffled offline deck so a slow network never blocks Shuffle.
+const offlineTopics=[
+  'How do airplanes stay up?','Why does popcorn pop?','Why does metal feel colder than wood?',
+  'Why do we dream?','Why do songs get stuck in our heads?','How do optical illusions work?',
+  'How do plants share warnings?','How do birds find their way home?','Can a tree survive lightning?',
+  'Why does money lose value?','Who decided how long a second is?','How do QR codes survive scratches?',
+  'Why do onions make us cry?','How did people make ice before fridges?','How can a cricket ball swing?',
+  'Who invented zero?','How do dolphins recognise each other?','Why does a train whistle change pitch?',
+  'How do architects cool a courtyard?','How do historians read lost scripts?','Why does a dosa turn crisp?',
+  'Why do we have fingerprints?','Can a volcano change the weather?','Why do mirrors seem to swap sides?',
+  'How does a camera focus?','Why do we get goosebumps?','How do bees give directions?',
+  'How does an auction work?','Can a star become a diamond?','How do blind people read maps?',
+  'What makes a joke funny?','How do roots crack concrete?','Why do bridges have gaps?',
+  'How do actors remember lines?','How do passports get their colours?','Why does a bicycle balance?'
 ]
-let page=0, voice=null, pending, history=[], reviewed=false, latest='', ticket=0
+function randomOrder(values){
+  const copy=values.slice()
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1))
+    const temp=copy[i]
+    copy[i]=copy[j]
+    copy[j]=temp
+  }
+  return copy
+}
 let saved=JSON.parse(localStorage.getItem('ripple-v1')||'{"cards":[],"language":"en-IN","pace":1,"remember":true}')
+const topicCache='ripple-questions-v2'
+let recentTopics=JSON.parse(localStorage.getItem(topicCache)||'[]')
+const queueKey='ripple-next-topics'
+const queued=JSON.parse(localStorage.getItem(queueKey)||'{}')
+let available=queued.language===saved.language && Array.isArray(queued.questions) ? queued.questions : []
+let activeTopics=[], localDeck=[], generation
+function saveQueue(){
+  localStorage.setItem(queueKey,JSON.stringify({language:saved.language,questions:available}))
+}
+const keyFor=q=>q.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu,'')
+function prepareTopics(){
+  if(generation || available.length>=4 || document.hidden || document.body.classList.contains('session'))return
+  const language=saved.language
+  generation=fetch('/api/tutor',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({op:'topics',language,recent:recentTopics.slice(-20)})
+  }).then(async response=>{
+    if(!response.ok)return
+    const {questions}=await response.json()
+    if(language===saved.language && Array.isArray(questions)){
+      const fresh=questions.filter(q=>typeof q==='string' && q.trim().length>=8 && q.length<=105)
+      available.push(...randomOrder(fresh))
+      saveQueue()
+    }
+  }).catch(()=>{}).finally(()=>{
+    generation=null
+    if(language!==saved.language)prepareTopics()
+  })
+}
+function nextTopics(){
+  const blocked=new Set(recentTopics.map(keyFor))
+  const next=[]
+  while(next.length<4){
+    if(!available.length && !localDeck.length)localDeck=randomOrder(offlineTopics)
+    const question=available.pop() || localDeck.pop()
+    const key=keyFor(question)
+    if(!key || blocked.has(key))continue
+    blocked.add(key)
+    next.push(question)
+  }
+  saveQueue()
+  activeTopics=next
+  recentTopics=[...recentTopics,...next].slice(-24)
+  localStorage.setItem(topicCache,JSON.stringify(recentTopics))
+  prepareTopics()
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)prepareTopics()})
+let page=0, voice=null, pending, history=[], reviewed=false, latest='', ticket=0
+
 const {cast,personalities}=await fetch('/voices.json').then(response=>response.json())
 saved.voices ||= {}
 saved.persona ||= 'storyteller'
@@ -122,17 +189,19 @@ function idle(){
 function displayCards(){
   ui('cards').replaceChildren()
   const due=saved.remember && saved.cards.find(c=>c.due<=Date.now())
-  topics.forEach((set,i)=>{
+  if(!activeTopics.length)nextTopics()
+  activeTopics.forEach((question,i)=>{
     const button=document.createElement('button')
     button.style.background=['#e3e7ff','#ffe4d8','#dfefd9','#ffefc7'][i]
     button.innerHTML='<svg viewBox="0 0 56 48" fill="none" stroke="#1a2245" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+illustrations[i]+'</svg><span>'+icon('up')+'</span>'
     const review=i===0&&due&&page===0
-    button.append(review?'Revisit: '+due.concept:set[page])
+    button.append(review?'Revisit: '+due.concept:question)
+    button.lang=review?'':saved.language
     button.onclick=()=>ask(review?'Quiz me on '+due.concept:button.textContent)
     ui('cards').append(button)
   })
 }
-ui('shuffle').onclick=()=>{page=(page+1)%4;displayCards()}
+ui('shuffle').onclick=()=>{page++;nextTopics();displayCards()}
 function bubble(role,content){
   history.push({role,content})
   const item=document.createElement('div')
@@ -394,6 +463,10 @@ ui('settings').onclick=()=>{
   ui('panel').onchange=event=>{
     stopSample()
     if(event.target.id==='speaker')saved.voices[saved.language]=ui('speaker').value
+    if(saved.language!==ui('lang').value){
+      available=[]
+      activeTopics=[]
+    }
     saved.language=ui('lang').value
     saved.persona=ui('persona').value
     saved.tone=ui('tone').value
