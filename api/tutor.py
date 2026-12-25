@@ -48,7 +48,7 @@ def selected_voice(data, language):
     return speaker
 
 
-def teach(client, data, language, style):
+def teach(client, data, language, style, *, plain=False):
     history = data.get("history")
     if not isinstance(history, list) or not history or len(json.dumps(data, ensure_ascii=False)) > 24000:
         raise ValueError("Please shorten your question.")
@@ -80,20 +80,30 @@ def teach(client, data, language, style):
         '\nReturn one JSON object. The spoken explanation MUST be under the key "speech". '
         'Use keys "action", "speech", "topic", "memory".'
     )
+    if plain:
+        messages[0]["content"] = (
+            "You are Ripple, a spoken tutor. Answer the latest question in "
+            + ("English only" if language == "en-IN" else language)
+            + ". Use a concrete example or a helpful hint. Limit yourself to three short sentences. "
+            "Return only words to speak. No JSON, Markdown, role labels or stage directions."
+        )
     reply = client.chat.completions(
         model="sarvam-105b", messages=messages, max_tokens=900,
-        response_format={"type": "json_object"},
+        **({} if plain else {"response_format":{"type":"json_object"}}),
         request_options={"additional_body_parameters": {"chat_template_kwargs": {"enable_thinking": False}}},
     )
     raw = reply.choices[0].message.content or ""
-    turn = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
-    if isinstance(turn, dict) and not isinstance(turn.get("speech"), str):
-        for key in ("response", "reply", "spoken_reply", "explanation", "text"):
-            if isinstance(turn.get(key), str) and turn[key].strip():
-                turn["speech"] = turn[key]
-                break
-    if not isinstance(turn, dict) or not isinstance(turn.get("speech"), str):
-        raise KeyError("Missing spoken answer")
+    if plain and not raw.lstrip().startswith(("{","[")):
+        turn = {"action":"teach","speech":raw,"memory":None}
+    else:
+        turn = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+        if isinstance(turn, dict) and not isinstance(turn.get("speech"), str):
+            for key in ("response", "reply", "spoken_reply", "explanation", "text"):
+                if isinstance(turn.get(key), str) and turn[key].strip():
+                    turn["speech"] = turn[key]
+                    break
+        if not isinstance(turn, dict) or not isinstance(turn.get("speech"), str):
+            raise KeyError("Missing spoken answer")
     turn["speech"] = MARKUP.sub("", turn["speech"]).strip()
     if not 0 < len(turn["speech"]) <= 900:
         raise RuntimeError("Empty or oversized lesson")
@@ -204,7 +214,7 @@ def respond(client, data):
             if not (transient or malformed):
                 raise
             logging.warning("Retrying lesson: %s", type(error).__name__)
-            return teach(client, data, language, style)
+            return teach(client, data, language, style, plain=isinstance(error,(KeyError,json.JSONDecodeError,IndexError)))
     raise ValueError("Invalid lesson request.")
 
 

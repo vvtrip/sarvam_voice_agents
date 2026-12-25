@@ -53,6 +53,18 @@ class VoiceTests(unittest.TestCase):
             respond(self.client, {"op": "speak", "speech": "a" * 499, "tone": "happy"})
         self.speak.assert_not_called()
 
+    def test_missing_speech_retries_with_a_plain_spoken_answer(self):
+        first, second = Mock(), Mock()
+        first.message.content = '{"topic":"fireflies","action":"teach"}'
+        second.message.content = 'Fireflies use a chemical reaction to produce light.'
+        self.client.chat.completions.side_effect = [Mock(choices=[first]),Mock(choices=[second])]
+        turn = respond(self.client, {
+            "op":"think", "history":[{"role":"user","content":"How do fireflies glow?"}],
+        })
+        self.assertEqual(turn["speech"],second.message.content)
+        self.assertNotIn("response_format",self.client.chat.completions.call_args.kwargs)
+        self.client.speech_to_text.transcribe.assert_not_called()
+
     def test_retry_only_the_lesson_once(self):
         bad = Mock()
         bad.message.content = "{broken}"
