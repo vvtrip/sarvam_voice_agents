@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#faf9f5">
 <title>Ripple — Your voice tutor</title>
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=9">
 <script defer src="/art.js"></script>
 <script defer src="/voice.js?v=5"></script>
-<script type="module" src="/app.js?v=7"></script>
+<script type="module" src="/app.js?v=9"></script>
 </head>
 <body>
 <header>
@@ -27,6 +27,10 @@
 </section>
 <section id="lesson" hidden>
 <div class="row"><button id="new"><span data-icon="plus"></span>New topic</button><button id="replay"><span data-icon="volume"></span>Replay</button></div>
+<aside id="teachBack" hidden aria-label="Teach it back">
+  <div aria-live="polite"><b id="challengeLabel">Teach it back</b><small id="challengeHelp"></small></div>
+  <button id="beginChallenge">Start</button>
+</aside>
 <div id="turns" aria-live="polite"></div>
 <div class="row controls"><button>Give me an example</button><button>Quiz me</button><button id="speed" aria-label="Playback speed">1×</button><button id="cast" aria-label="Change voice and style">Voice</button></div>
 </section>
@@ -43,6 +47,7 @@
 <section id="suggestions">
 <div class="row"><h2>Explore a topic</h2><button id="shuffle"><span data-icon="shuffle"></span>Shuffle</button></div>
 <div id="cards"></div>
+<div class="demo-actions"><button id="exampleLesson">Try the pressure cooker lesson</button><a href="/demo.mp4" target="_blank" rel="noopener">▶ Watch demo · 1:15</a></div>
 </section>
 </main>
 <dialog><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close"><span data-icon="close"></span></button></div>

@@ -111,7 +111,28 @@ def teach(client, data, language, style, *, plain=False):
         "Do not switch characters, act out other speakers, or assign a gender to the learner. "
         "Use gender-neutral first-person phrasing where possible."
     )
+    system += (
+        "\nPreserve the named subject in the latest question, especially in mixed-language turns. "
+        "Mention that subject explicitly in the spoken answer, using the learner's name for it where possible. "
+        "Check that your example describes that exact subject. Omit precise quantities unless essential to the question. If unsure, ask a precise clarifying question. "
+        "When asked 'Do you know why?', answer the underlying question directly."
+    )
     messages = [{"role": "system", "content": system}]
+    phase = data.get("teachBack")
+    if phase == "first":
+        messages[0]["content"] += (
+            "\nTeach it back, first attempt. Assess the learner's explanation in context. "
+            "Use at most 25 words. Name one observation and offer a single clue about a missing link. "
+            "Ask one leading question. Leave the missing causal step for the learner to supply. "
+            "Use action assess. Do not claim mastery on this attempt."
+        )
+    elif phase == "second":
+        messages[0]["content"] += (
+            "\nTeach it back, second attempt. Compare the learner's latest explanation to "
+            "their previous attempt. Identify a specific change, correct any remaining mistake, "
+            "then give one short real-world transfer question. Do not invent improvement. "
+            "Avoid claims of mastery after a hint. Set memory.mastered to false for later independent review. Use action assess."
+        )
     for item in history[-14:]:
         if not isinstance(item, dict) or not isinstance(item.get("content"), str):
             raise ValueError("Invalid lesson turn.")
@@ -128,6 +149,8 @@ def teach(client, data, language, style, *, plain=False):
             + ". Use a concrete example or a helpful hint. Limit yourself to three short sentences. "
             "Return only words to speak. No JSON, Markdown, role labels or stage directions."
         )
+    if plain and phase in ("first","second"):
+        messages[0]["content"] += " Give one hint and ask for another explanation." if phase=="first" else " Compare the two attempts, then ask one application question."
     if plain:
         reply = client.chat.completions(
             model="sarvam-105b-conversations", messages=messages, max_tokens=240,

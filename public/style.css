@@ -139,3 +139,27 @@ dialog .voice-grid label{margin-bottom:0}
 
 #panel section a{font-size:14px}
 #panel section textarea{display:block;width:100%;min-height:100px;margin-top:12px;padding:10px;resize:vertical}
+#teachBack{display:flex;text-align:left;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 4px;padding:12px 16px;background:#e7f2e3;border-radius:18px;color:#183c32}
+#teachBack b{font-size:15px}
+#teachBack small{display:block;font-size:13px;margin-top:2px}
+#beginChallenge{border:1px solid #b9d3b6;background:#fff;padding:9px 18px;flex-shrink:0}
+#beginChallenge:disabled{opacity:.6;cursor:wait}
+.recording #teachBack{display:none}
+.comparison{text-align:left}
+.comparison h3{font:600 13px "Segoe UI",sans-serif;color:#48567a;margin:15px 0 5px}
+.comparison p{padding:13px;border-radius:13px;overflow-wrap:anywhere;margin:0;background:#eeedfb;white-space:pre-wrap}
+.comparison p:nth-of-type(2){background:#e0f1de}
+.comparison p:last-child{background:none;padding:12px 0 0}
+.session:has(#teachBack:not([hidden])) #turns{max-height:36dvh}
+@media(max-width:650px){
+  #teachBack{padding:9px 12px;gap:6px}
+  #teachBack small{font-size:12px}
+  .session:has(#teachBack:not([hidden])) #turns{max-height:30dvh}
+  .session:has(#teachBack:not([hidden])) .portrait{height:46px}
+}
+
+.demo-actions{margin-top:20px;display:flex;gap:6px 18px;justify-content:center;align-items:center;flex-wrap:wrap}
+.demo-actions button,.demo-actions a{font-size:14px;color:var(--blue);text-decoration:none;font-weight:600;padding:9px 12px}
+.demo-actions a:hover,.demo-actions a:focus-visible{text-decoration:underline}
+.demo-actions button{background:#eeefff}
+@media(max-width:520px){.demo-actions{margin-top:13px;gap:3px}}

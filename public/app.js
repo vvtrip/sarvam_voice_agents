@@ -211,6 +211,7 @@ function bubble(role,content){
   ui('turns').scrollTop=ui('turns').scrollHeight
 }
 function cancel(){
+  ui('beginChallenge').disabled=false
   ticket++
   pending?.abort()
   player.onended=null
@@ -291,10 +292,80 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
     if(id===ticket)state('Voice paused','Tap Replay to hear this answer. '+(e.name==='NotAllowedError'?'':e.message))
   }
 }
+// Keep both learner attempts tied to the question they answered, even if
+// the tutor changes the topic label between turns.
+let challenge=null
+function showChallenge(){
+  const bar=ui('teachBack')
+  bar.hidden=false
+  const stage=challenge?.attempts.length ?? -1
+  ui('challengeLabel').textContent=stage<0?'Teach it back':stage===0?'First try':stage===1?'Try again':'Your two attempts'
+  ui('challengeHelp').textContent=stage<0?'Explain the idea in your own words.':
+    stage===0?'Tell Ripple how it works. Speak or type below.':
+    stage===1?'Use the hint to explain it one more time.':'Compare the two explanations you gave.'
+  ui('beginChallenge').textContent=stage<0?'Start':stage===2?'Compare':'Exit'
+}
+function comparison(item,parent=ui('panel')){
+  const area=document.createElement('section')
+  area.className='comparison'
+  for(const [i,label] of ['First try','Second try'].entries()){
+    const heading=document.createElement('h3')
+    heading.textContent=label
+    const body=document.createElement('p')
+    body.textContent=item.attempts[i]
+    area.append(heading,body)
+  }
+  const next=document.createElement('p')
+  next.textContent=item.feedback
+  area.append(next)
+  parent.append(area)
+}
+function compareAttempts(){
+  modal('Teach it back','')
+  comparison(challenge)
+}
+ui('beginChallenge').onclick=()=>{
+  if(challenge?.attempts.length===2)return compareAttempts()
+  if(challenge){
+    challenge=null
+    input.placeholder='Ask anything...'
+    showChallenge()
+    return
+  }
+  if(!latest||voice)return
+  cancel()
+  idle()
+  challenge={topic:latestConcept||history.find(turn=>turn.role==='user')?.content.slice(0,80)||'Lesson',attempts:[]}
+  showChallenge()
+  input.placeholder='Explain it in your own words…'
+}
+let latestConcept=''
+function updateChallenge(turn,text,stage){
+  const concept=turn.memory?.concept||turn.topic
+  if(typeof concept==='string')latestConcept=concept.slice(0,80)
+  if(stage && challenge){
+    challenge.attempts.push(text.trim().slice(0,900))
+    if(stage==='second'){
+      challenge.feedback=turn.speech
+      if(saved.remember&&!saved.cards.some(c=>c.concept===challenge.topic)){
+        remember({concept:challenge.topic,question:'Explain '+challenge.topic+' with another example.',answer:turn.speech})
+      }
+      const card=saved.cards.find(c=>c.concept===challenge.topic)
+      if(saved.remember && card){
+        card.comparison={attempts:[...challenge.attempts],feedback:challenge.feedback}
+        persist()
+      }
+      compareAttempts()
+    }
+  }else if(challenge?.attempts.length===2)challenge=null
+  input.placeholder=challenge?.attempts.length===1?'Explain it again with the hint…':'Ask anything...'
+  showChallenge()
+}
 function remember(card){
   if(!saved.remember||!card||!['question','concept','answer'].every(k=>typeof card[k]==='string'&&card[k].trim()))return
   const days=card.mastered===true?5:1
-  saved.cards=[{concept:card.concept.slice(0,80),question:card.question.slice(0,220),answer:card.answer.slice(0,220),due:Date.now()+days*86400000},...saved.cards.filter(c=>c.concept!==card.concept)].slice(0,60)
+  const comparison=saved.cards.find(c=>c.concept===card.concept)?.comparison
+  saved.cards=[{comparison,concept:card.concept.slice(0,80),question:card.question.slice(0,220),answer:card.answer.slice(0,220),due:Date.now()+days*86400000},...saved.cards.filter(c=>c.concept!==card.concept)].slice(0,60)
   persist()
 }
 async function ask(text,asrMs=0,trace=startTrace()){
@@ -313,17 +384,28 @@ async function ask(text,asrMs=0,trace=startTrace()){
   bubble('user',text)
   state('Thinking','Working through your question…')
   try{
-    const cards=saved.remember ? saved.cards.slice().sort((a,b)=>a.due-b.due).slice(0,5).map(c=>({...c,due:c.due<=Date.now()})) : []
-    const turn=await api('think',{trace:{...trace,last:false},language,speaker,history:history.slice(-14),memories:{cards,reviewed}})
+    const cards=saved.remember ? saved.cards.slice().sort((a,b)=>a.due-b.due).slice(0,5)
+      .map(({concept,question,answer,due})=>({concept,question,answer,due:due<=Date.now()})) : []
+    const stage=challenge && challenge.attempts.length<2 ? (challenge.attempts.length?'second':'first') : null
+    ui('beginChallenge').disabled=true
+    const turn=await api('think',{teachBack:stage,trace:{...trace,last:false},language,speaker,history:history.slice(-14),memories:{cards,reviewed}})
     if(id!==ticket)return
     if(turn.action==='review')reviewed=true
     timings.thinkMs=Math.round(performance.now()-thoughtStart)
     latest=turn.speech
     bubble('assistant',latest)
+    if(stage && challenge.topic && turn.memory){
+      turn.memory.concept=challenge.topic
+      // A hinted answer is progress. Check independent recall tomorrow.
+      turn.memory.mastered=false
+    }
     remember(turn.memory)
+    updateChallenge(turn,text,stage)
+    ui("beginChallenge").disabled=false
     ui('replay').disabled=false
     await say(latest,id,language,speaker,{...trace,first:false})
   }catch(e){failed(id,e)}
+  finally{if(id===ticket)ui("beginChallenge").disabled=false}
 }
 function endVoice(){
   cancel()
@@ -425,6 +507,11 @@ function reset(){
   history=[]
   openingQuestion=""
   latest=''
+  challenge=null
+  latestConcept=''
+  ui('teachBack').hidden=true
+  ui('beginChallenge').disabled=false
+  input.placeholder='Ask anything...'
   reviewed=false
   ui('turns').replaceChildren()
   ui('lesson').hidden=true
@@ -432,6 +519,7 @@ function reset(){
   page=0
   displayCards()
 }
+ui('exampleLesson').onclick=()=>ask('Why does food cook faster in a pressure cooker?')
 ui('replay').disabled=true
 ui('replay').onclick=()=>{if(latest)say(latest,cancel())}
 ui('home').onclick=ui('new').onclick=reset
@@ -468,7 +556,7 @@ ui('settings').onclick=()=>{
 <label><input type="checkbox" id="remember"> Remember concepts on this device</label>
 <label><input type="checkbox" id="shareQuestion"> Include my questions in LangSmith</label>
 <small>Optional. Shares typed questions and voice transcripts with Ripple’s creator in LangSmith. The opening question becomes the trace title. Keep private details out. No recording is sent to LangSmith.</small>
-<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. LangSmith receives timing, language, response lengths, teaching actions and error categories. End &amp; send turns off the microphone before uploading your recording. Saved cards stay in this browser and can be included in later questions.</p></details>`)
+<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. LangSmith receives timing, language, response lengths, teaching actions and error categories. End &amp; send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.</p></details>`)
   setupVoice()
   if(lastSample){
     const clip=lastSample
@@ -554,6 +642,14 @@ ui('library').onclick=()=>{
       ask('Ask me this practice question without revealing the answer: '+card.question)
     }
     ui('panel').append(button)
+    if(card.comparison?.attempts?.length===2){
+      const details=document.createElement('details')
+      const caption=document.createElement('summary')
+      caption.textContent='See both attempts'
+      details.append(caption)
+      ui('panel').append(details)
+      comparison(card.comparison,details)
+    }
   }
   if(saved.cards.length){
     const clear=document.createElement('button')
