@@ -1,50 +1,121 @@
-# Ripple · Learn a New Skill
+# Ripple · A voice tutor for everyday questions
 
-[Open Ripple in Chrome](https://ripple-voice-tutor.vercel.app) on your phone or desktop. Ask about any topic, interrupt the explanation, then try explaining it back. Ripple keeps practice questions on your device for a later session.
+**[Try Ripple in Chrome](https://ripple-voice-tutor.vercel.app)** · Sarvam Year-End Hackathon · Track 04 · Learn a New Skill
 
-## Try a lesson in one minute
+Ask a question, interrupt the explanation and try explaining it back. Ripple listens to your reasoning, gives a hint when you get stuck and saves a practice question you can revisit later. Run it in Chrome on a phone or desktop. You can also type every turn.
 
-1. Tap the mic, allow access, and ask “Why does food cook faster in a pressure cooker?”
-2. Tap the mic to interrupt Ripple and start recording. Watch the waveform as you ask a follow-up, then tap **End & send**. Silence never submits your question.
-3. Say “Quiz me.” Explain what happens on a mountain. Ask for a hint or an everyday example.
-4. End the voice session. Open **My learning** to practise a saved concept. Review questions are due in one day, or five after a correct independent answer.
+## Try a lesson in 60 seconds
 
-## How the tutor works
+1. Tap the **mic** and allow access. Ask **“Why does food cook faster in a pressure cooker?”** Watch the waveform and timer. Pause to think, then tap **End & send**.
+2. Tap the mic while Ripple is talking and say **“Wait, I thought water always boils at 100 degrees.”** Tap **End & send** again. Listen for how the tutor changes its explanation.
+3. Tap **Quiz me**. Try applying the same idea to cooking on a mountain. Explain your reasoning, then ask for a hint if you get stuck.
+4. Open **My learning** to practise a saved concept. Use **New topic** to start another conversation.
 
-Chrome records locally until you select End & send. The microphone closes before upload. Long recordings are split for recognition, then sent to the tutor as one question. Use End & send for each spoken turn.
+**Want a surprise?** Tap **Shuffle** to explore a new set of questions. Ripple generates suggestions across 30 subjects and skips the 24 most recent titles on this browser. A local question bank keeps Shuffle available when generation is slow.
 
-- Saaras v3 transcribes mixed-language speech.
-- Sarvam 105B chooses whether to teach, clarify, offer practice, assess an answer or review. It receives recent turns and up to five saved concepts. The app schedules reviews and surfaces a due topic on the home screen.
-- Sarvam’s latest TTS model speaks the reply. Use Voice settings to switch language or pace. After hearing a reply, open settings to rate its delivery and copy an observation for the beta feedback form. Timing includes network and playback startup. The app does not submit ratings automatically.
+## How Ripple chooses what to do
 
-Language choices include English, Hindi, Marathi, Tamil, Telugu, Bengali, Gujarati, Kannada, Malayalam, Punjabi and Odia. Test the same lesson in each language before claiming coverage. A model can make mistakes. Verify important answers independently.
+The tutor chooses a teaching action on each turn. Its decision depends on the current question, recent exchanges and relevant concepts due for review.
 
-## Make it sound like your tutor
+| What the learner says | Teaching action | What to listen for |
+| --- | --- | --- |
+| “Why does a pressure cooker work?” | Teach | One concrete example and a short explanation |
+| “But doesn't water boil at 100 degrees?” | Clarify | A different example that addresses the assumption |
+| “Quiz me.” | Practice | A new situation and a chance to reason independently |
+| “Food cooks faster on mountains because water boils sooner.” | Assess | Feedback on the correct observation and a hint about the mistaken conclusion |
+| “What did we learn about pressure?” | Review | A question drawn from a saved concept |
 
-Open **Voice settings** and tap **Preview voice** to hear the same line across speakers. Try an energetic speaker with the quiz host at 1.25×, then compare a storyteller at 1×. The speaker changes who you hear. Teaching style changes how the next lesson is written. Choose Natural to disable expression cues. The language selector changes the speaker list. Malayalam and Odia share the English voice selection.
+The model chooses the teaching action. The browser controls recording, API order, playback, and when review cards become due.
 
-During a lesson, tap the speed chip to cycle from 0.5× to 2×. Playback speed changes in the browser and preserves pitch. Saved preferences are local to each browser. To compare beta delivery, use the same sentence, language and speed, change just the speaker or expression, then record your observation. Previews and lessons use the same synthesis endpoint.
+## Make it your own
 
-## Run locally
+- **Voice settings** lets you preview speakers, choose a language and change expression. Try Storyteller, Study buddy, Quiz host or Patient coach to change how the tutor explains a concept.
+- **Playback speed** changes immediately from 0.5× to 2×. Tap **Replay** to hear the latest reply again.
+- **My learning** stores practice cards in this browser. Cards are due after one day, or five days when Ripple judges an answer independently correct. You can practise early or clear cards.
+- **Teaching languages** include English, Hindi, Marathi, Tamil, Telugu, Bengali, Gujarati, Kannada, Malayalam, Punjabi and Odia. Speaker selection varies by language. Malayalam and Odia use the English speaker list.
 
-Install Python 3.11+, Node 22+ and the Vercel CLI. Create a virtual environment and run `python -m pip install -r requirements.txt`. The backend uses the pinned preview SDK. Chrome runs the UI, microphone and playback code. From this repository run `vercel dev` with a local `.env.local` containing `SARVAM_API_KEY` set to your own key with beta access and `SARVAM_TTS_MODEL` set to the model identifier supplied in the private beta guide. Use the localhost link printed by Vercel. Phone microphones require HTTPS outside localhost.
+## Under the hood
 
-For deployment, set both sensitive environment variables for production in Vercel, then run `vercel deploy --prod`. The static app lives in public/ and the Python function in api/tutor.py. No client API key or database is required.
+| Stage | What happens |
+| --- | --- |
+| Listen | Chrome records locally. **End & send** closes the mic, then sends WAV clips to Saaras v3 for mixed-language transcription. The app joins long recordings into one question. |
+| Think | Sarvam 105B selects the next teaching action and generates the spoken reply. If a structured turn is unusable, Ripple requests a short conversational explanation using the existing transcript. |
+| Speak | Sarvam’s latest TTS model generates the selected speaker’s audio. For longer answers, Ripple can start speaking the first sentence while it prepares the rest. |
+| Remember | The browser stores up to 60 practice cards and supplies up to five relevant cards by due date, alongside up to 14 recent messages. |
 
-Run `python -m unittest discover -s tests` from the project root for offline tests. They use a mock client.
+<details>
+<summary><strong>Run locally and deploy to Vercel</strong></summary>
 
-## Data and pilot limits
+### Prerequisites
 
-Audio and lesson context go through the server to Sarvam. The app keeps recent turns in tab memory and saves concepts and preferences in browser local storage. Use My learning to delete cards. Disable memory in settings to stop recalling and saving cards. End voice session before handing off your phone. Microphone turns are limited to about 25 seconds. Public demo requests use the owner's API credits. The per-instance throttle is best effort.
+Use Python 3.11+, Node.js 22+, the Vercel CLI and a Sarvam API key with access to the preview speech model. The Python SDK version is pinned in [requirements.txt](requirements.txt).
 
-## Observability and batch feedback
+From the repository root in PowerShell, run
 
-Set LANGSMITH_API_KEY, LANGSMITH_PROJECT and LANGSMITH_TRACING=true on the server. The private project groups speech recognition, the teaching decision and speech generation into a trace. Stage metrics include timings, response lengths, action and status. The app excludes lesson text, saved cards, raw audio and learner identifiers from traces. Missing or unreachable tracing does not block the tutor.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-Create a private LangSmith dataset named after the project followed by " - Voice feedback". Set its ID as LANGSMITH_FEEDBACK_DATASET on the server. After a reply, open Voice settings, choose a rating and press Save feedback. The private dataset stores one observation per rated opening clip, including its technical parameters and speech request ID. Learners choose whether to submit. Review ratings before sharing.
+Create a local `.env.local` in the repository root. Supply both values from your account.
 
-To export all submitted ratings, run python scripts/export_feedback.py locally with the same environment loaded. The private CSV is ignored by Git. You can also use the dataset in LangSmith to review individual examples.
+```dotenv
+SARVAM_API_KEY=your_server_key
+SARVAM_TTS_MODEL=identifier_from_your_beta_guide
+```
 
-### Question titles in LangSmith
+Run `vercel dev` and open the localhost URL in Chrome. Use HTTPS when testing microphone access on another device. For production, add the two variables in Vercel’s production environment, then run `vercel deploy --prod`. Keep keys and local environment files out of Git.
 
-Voice settings → Include my questions in LangSmith is off by default. Enabling it shares the questions typed or transcribed after activation. The first shared question titles the root of each subsequent turn until New topic. The root Input contains first_question and question. Each voice transcription span can show the corresponding transcript. Titles are shortened for readability. Basic masking of email addresses, long numbers and token-like strings is best effort. Recordings, tutor replies and memory cards are excluded. Disabling sharing stops future question logging. Earlier metadata-only traces have no recoverable questions.
+### Project layout
+
+| File | Responsibility |
+| --- | --- |
+| [api/tutor.py](api/tutor.py) | Python request handler, transcription, lesson generation, synthesis and feedback |
+| [api/lesson.txt](api/lesson.txt) | Teaching decisions and spoken-answer instructions |
+| [public/app.js](public/app.js) | Conversation, playback, review scheduling and settings |
+| [public/voice.js](public/voice.js) and [mic-worklet.js](public/mic-worklet.js) | Audio capture, input levels and WAV encoding |
+| [public/voices.json](public/voices.json) | Available voices and teaching styles |
+| [observability.py](observability.py) | LangSmith traces and signed voice feedback |
+
+</details>
+
+<details>
+<summary><strong>Test the tutor and troubleshoot voice input</strong></summary>
+
+After installing dependencies, run these commands from the repository root. The tests use simulated audio and mock API clients.
+
+```sh
+python -m unittest discover -s tests
+node --test tests/mic.test.cjs tests/topics.test.cjs
+```
+
+For a live check, ask the same question by text and voice. Pause for five seconds during recording and confirm it waits for **End & send**. Check that your question appears in the conversation before the spoken response starts.
+
+| Symptom | What to check |
+| --- | --- |
+| Flat waveform | Check Chrome site permissions and the selected input device. |
+| Stuck on Transcribing | Check the microphone level, connection and recognition request status. |
+| Answer appears but is silent | Tap Replay, check device audio and try Preview voice in settings. |
+| Slow reply | Open Voice settings after playback to compare transcription, thinking and time to first audio. |
+
+</details>
+
+<details>
+<summary><strong>Privacy, tracing and batch feedback</strong></summary>
+
+Chrome holds the recording locally until **End & send**. The server sends lesson context and audio to Sarvam for processing. Recent conversation turns live in tab memory. Preferences and saved concepts use browser local storage. Disable memory in Voice settings to stop saving and recalling cards. Clear existing cards from My learning.
+
+### Optional LangSmith tracing
+
+Set `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` and `LANGSMITH_TRACING=true` on the server. A spoken trace groups transcription, the teaching decision and speech generation. It records stage timings, status, response lengths and the teaching action. Audio, lesson replies and saved cards are excluded.
+
+**Include my questions in LangSmith** is off by default. With permission, typed questions and voice transcripts appear in traces. The first shared question titles subsequent turns until New topic. The root Input shows `first_question` and `question`. Basic masking of email addresses and long numbers is best effort.
+
+### Collect beta observations
+
+After a spoken reply, open Voice settings, rate the opening clip, and tap **Save feedback**. Learners can choose whether to submit. Each entry contains the rating, speech request ID, voice settings and timing. The creator can review the batch before sharing it with Sarvam.
+
+Create a private LangSmith dataset named after the project followed by ` - Voice feedback`. Set `LANGSMITH_FEEDBACK_DATASET` to its ID on the server. To export ratings, load the same LangSmith environment variables in your local shell and run `python scripts/export_feedback.py`. The resulting private CSV is ignored by Git.
+
+</details>
