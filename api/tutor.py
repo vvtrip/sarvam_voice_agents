@@ -48,6 +48,47 @@ def selected_voice(data, language):
     return speaker
 
 
+class InvalidLesson(RuntimeError):
+    """A generation finished without a usable spoken answer."""
+
+
+def parse_lesson(raw, plain=False):
+    text = (raw or "").strip()
+    if not text:
+        raise InvalidLesson("empty")
+    if plain and not text.startswith(("{", "[", "```")):
+        turn = {"action":"teach", "speech":text, "memory":None}
+    else:
+        begin, end = text.find("{"), text.rfind("}")
+        if begin < 0 or end < begin:
+            raise InvalidLesson("no object")
+        try:
+            turn = json.loads(text[begin:end+1])
+        except json.JSONDecodeError as exc:
+            raise InvalidLesson("invalid JSON") from exc
+        if not isinstance(turn, dict):
+            raise InvalidLesson("invalid turn")
+    for field in ("speech", "response", "reply", "spoken_reply", "explanation", "text"):
+        value = turn.get(field)
+        if isinstance(value, str):
+            speech = MARKUP.sub("", value).strip()
+            if speech:
+                break
+    else:
+        raise InvalidLesson("missing spoken field")
+    # Keep a complete thought within a single synthesis request when possible.
+    if len(speech)>480:
+        stops = list(re.finditer(r"[.!?।](?=\s|$)", speech[:480]))
+        if not stops:
+            raise InvalidLesson("no sentence within speech budget")
+        speech = speech[:stops[-1].end()]
+        turn["memory"] = None
+    turn["speech"] = speech
+    if not isinstance(turn.get("memory"), dict):
+        turn["memory"] = None
+    return turn
+
+
 def teach(client, data, language, style, *, plain=False):
     history = data.get("history")
     if not isinstance(history, list) or not history or len(json.dumps(data, ensure_ascii=False)) > 24000:
@@ -87,26 +128,17 @@ def teach(client, data, language, style, *, plain=False):
             + ". Use a concrete example or a helpful hint. Limit yourself to three short sentences. "
             "Return only words to speak. No JSON, Markdown, role labels or stage directions."
         )
-    reply = client.chat.completions(
-        model="sarvam-105b", messages=messages, max_tokens=900,
-        **({} if plain else {"response_format":{"type":"json_object"}}),
-        request_options={"additional_body_parameters": {"chat_template_kwargs": {"enable_thinking": False}}},
-    )
-    raw = reply.choices[0].message.content or ""
-    if plain and not raw.lstrip().startswith(("{","[")):
-        turn = {"action":"teach","speech":raw,"memory":None}
+    if plain:
+        reply = client.chat.completions(
+            model="sarvam-105b-conversations", messages=messages, max_tokens=240,
+        )
     else:
-        turn = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
-        if isinstance(turn, dict) and not isinstance(turn.get("speech"), str):
-            for key in ("response", "reply", "spoken_reply", "explanation", "text"):
-                if isinstance(turn.get(key), str) and turn[key].strip():
-                    turn["speech"] = turn[key]
-                    break
-        if not isinstance(turn, dict) or not isinstance(turn.get("speech"), str):
-            raise KeyError("Missing spoken answer")
-    turn["speech"] = MARKUP.sub("", turn["speech"]).strip()
-    if not 0 < len(turn["speech"]) <= 900:
-        raise RuntimeError("Empty or oversized lesson")
+        reply = client.chat.completions(
+            model="sarvam-105b", messages=messages, max_tokens=900,
+            response_format={"type":"json_object"},
+            request_options={"additional_body_parameters":{"chat_template_kwargs":{"enable_thinking":False}}},
+        )
+    turn = parse_lesson(reply.choices[0].message.content, plain)
     if language == "en-IN" and re.search(r"[\u0900-\u0dff]", turn["speech"]):
         raise LanguageMismatch("Reply language drifted")
     topic = turn.get("topic")
@@ -210,11 +242,17 @@ def respond(client, data):
         except Exception as error:
             # Only retry a failed lesson generation. Never resend the learner's audio.
             transient = getattr(error, "status_code", None) in (500, 502, 503, 504)
-            malformed = isinstance(error, (json.JSONDecodeError, KeyError, IndexError, LanguageMismatch))
+            malformed = isinstance(error, (InvalidLesson, IndexError, LanguageMismatch))
             if not (transient or malformed):
                 raise
-            logging.warning("Retrying lesson: %s", type(error).__name__)
-            return teach(client, data, language, style, plain=isinstance(error,(KeyError,json.JSONDecodeError,IndexError)))
+            reason = str(error) if isinstance(error, InvalidLesson) else type(error).__name__
+            logging.warning("Retrying lesson: %s", reason)
+            try:
+                return teach(client, data, language, style, plain=True)
+            except (InvalidLesson, LanguageMismatch):
+                # One last compact attempt if even the spoken fallback was unusable.
+                compact = dict(data, history=data["history"][-3:])
+                return teach(client, compact, language, style, plain=True)
     raise ValueError("Invalid lesson request.")
 
 
@@ -247,6 +285,9 @@ class handler(BaseHTTPRequestHandler):
             self.trace_data = data
             client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"], timeout=65)
             result = respond(client, data)
+        except InvalidLesson as error:
+            logging.error("No usable lesson after retries: %s", error)
+            return self.reply(502, {"error":"I couldn't finish the explanation. Please ask again."})
         except (ValueError, TypeError):
             return self.reply(400, {"error": "Please retry with a shorter question."})
         except Exception as error:

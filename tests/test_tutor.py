@@ -53,6 +53,31 @@ class VoiceTests(unittest.TestCase):
             respond(self.client, {"op": "speak", "speech": "a" * 499, "tone": "happy"})
         self.speak.assert_not_called()
 
+    def test_bad_json_shape_then_empty_fallback_recovers_without_audio_replay(self):
+        replies = []
+        for content in ('{"action":"teach"}', '', "A solar eclipse happens when the Moon blocks sunlight."):
+            choice = Mock()
+            choice.message.content = content
+            replies.append(Mock(choices=[choice]))
+        self.client.chat.completions.side_effect = replies
+        lesson = respond(self.client, {
+            "op":"think", "history":[{"role":"user","content":"What is an eclipse?"}],
+        })
+        self.assertIn("Moon", lesson["speech"])
+        self.assertEqual(self.client.chat.completions.call_count, 3)
+        self.client.speech_to_text.transcribe.assert_not_called()
+
+    def test_oversized_lesson_stops_at_a_complete_sentence(self):
+        choice = Mock()
+        choice.message.content = '{"speech":"' + 'Light travels in straight lines. '*34 + '"}'
+        self.client.chat.completions.return_value.choices = [choice]
+        lesson = respond(self.client, {
+            "op":"think", "history":[{"role":"user","content":"How do shadows work?"}],
+        })
+        self.assertLessEqual(len(lesson["speech"]),480)
+        self.assertTrue(lesson["speech"].endswith("."))
+        self.client.chat.completions.assert_called_once()
+
     def test_missing_speech_retries_with_a_plain_spoken_answer(self):
         first, second = Mock(), Mock()
         first.message.content = '{"topic":"fireflies","action":"teach"}'
