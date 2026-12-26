@@ -74,3 +74,66 @@ export function studyPage({modal,languages,language,start}){
     start(passage,source.value)
   }
 }
+
+let translation
+export function clearPassage(){
+  translation?.abort()
+  byId('sourceNote').hidden=true
+  byId('sourceNote').open=false
+  byId('original').replaceChildren()
+  byId('translated').textContent=''
+  byId('translate').onclick=null
+  byId('target').onchange=null
+}
+
+export function showPassage(text,source,languages,language){
+  const note=byId('sourceNote'), original=byId('original'), output=byId('translated')
+  const target=byId('target'), action=byId('translate')
+  target.replaceChildren()
+  for(const [code,label] of Object.entries(languages)){
+    if(source!==code && (code==='en-IN'||source==='en-IN'))target.add(new Option(label,code))
+  }
+  if(source==='en-IN')target.value=language==='en-IN'?'hi-IN':language
+  note.hidden=false
+  note.open=true
+  note.querySelector('summary').textContent='Lesson passage · '+languages[source]
+  original.lang=source
+  function clear(){
+    translation?.abort()
+    output.hidden=true
+    output.textContent=''
+    original.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+    action.textContent='Translate all'
+  }
+  clear()
+  async function translate(sentence){
+    clear()
+    const request=new AbortController()
+    translation=request
+    sentence?.setAttribute('aria-pressed','true')
+    action.textContent=sentence?'Translate all':'Translate again'
+    output.hidden=false
+    output.lang=target.value
+    output.textContent='Translating…'
+    try{
+      const response=await fetch('/api/tutor',{method:'POST',signal:request.signal,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'translate',
+          passage:sentence?.textContent||text,source,target:target.value})})
+      const result=await response.json()
+      if(!request.signal.aborted)output.textContent=response.ok?result.text:'Translation unavailable. Try another sentence.'
+    }catch{
+      if(!request.signal.aborted)output.textContent='Translation unavailable. Try again.'
+    }
+  }
+  const segments=new Intl.Segmenter(source,{granularity:'sentence'}).segment(text)
+  for(const {segment} of segments){
+    const sentence=document.createElement('button')
+    sentence.type='button'
+    sentence.textContent=segment
+    sentence.setAttribute('aria-pressed','false')
+    sentence.onclick=()=>translate(sentence)
+    original.append(sentence)
+  }
+  target.onchange=clear
+  action.onclick=()=>translate()
+}

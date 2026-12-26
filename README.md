@@ -55,6 +55,7 @@ Ripple combines voice, language and document processing. All calls run on the Py
 | Task | Sarvam model | What Ripple uses it for |
 | --- | --- | --- |
 | Compare attempts | Sarvam Prism · `sarvam-prism` | Sarvam 105B proposes two claims from the last explanation. Prism classifies both attempts against each claim. Confidence below 0.6 displays as unclear. If the check fails, the transcript and spoken feedback remain available. |
+| Read bilingually | Mayura · `mayura:v1` | Translate one sentence or the passage between English and an Indian language. Changing the reading language leaves the teaching voice alone. |
 | Read a page | Document AI · Sarvam Vision | Parses a photo into editable text blocks for the learner to select. |
 | Recognise speech | Saaras v3 · `saaras:v3` | Transcribes a recorded question, including mixed-language speech. Typed questions skip this step. |
 | Teach and assess | Sarvam 105B · `sarvam-105b` | Chooses a teaching action, writes the spoken answer and proposes a practice card. |

@@ -85,3 +85,15 @@ def assess(client, data, language):
             return "unclear"
         return answer.choice
     return {"checks":[{"idea":idea, "labels":[label(i,0),label(i,1)]} for i,idea in enumerate(ideas)]}
+
+
+def translate(client, data):
+    text = excerpt(data)
+    source, target = data.get("source"), data.get("target")
+    if not text or source == target or "en-IN" not in (source, target):
+        raise StudyError("Choose English and one Indian language.")
+    result = client.text.translate(input=text, source_language_code=source,
+                                   target_language_code=target, model="mayura:v1")
+    if not result.translated_text:
+        raise StudyError("No translation returned. Try a shorter sentence.")
+    return {"text": result.translated_text}

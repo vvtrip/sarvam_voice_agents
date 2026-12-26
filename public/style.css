@@ -190,3 +190,10 @@ dialog .voice-grid label{margin-bottom:0}
 #photo{display:block;width:100%;font-size:14px;margin-top:6px}
 #panel #usePage{background:var(--blue);color:white}
 #panel button:disabled{opacity:.5;cursor:default}
+
+.readTools{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:6px;margin-top:10px;flex-wrap:wrap}
+.readTools select,#translate{background:#eeedfb;border:none;padding:7px;border-radius:10px;color:var(--blue)}
+#parallel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;max-height:28dvh;overflow:auto;margin-top:10px}
+#original button{display:inline;text-align:left;white-space:pre-wrap;border-radius:5px;font:inherit;padding:0}
+#original button[aria-pressed=true]{background:#ffefbc}
+#sourceNote #translated{margin:0;padding:8px;background:#eef6ee;border-radius:10px;overflow:auto;max-height:27dvh}

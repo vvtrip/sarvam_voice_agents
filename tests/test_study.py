@@ -45,3 +45,12 @@ class PageTests(unittest.TestCase):
         self.assertEqual(checks[1]["labels"], ["missing", "explained"])
         self.assertEqual(len(client.decisions.create.call_args.kwargs["questions"]), 4)
         self.assertRaises(StudyError, respond, client, dict(data, attempts=["one"]))
+
+    def test_translate(self):
+        client = Mock()
+        client.text.translate.return_value.translated_text = "पानी"
+        data = dict(op="translate", source="en-IN", target="hi-IN", passage="Water")
+        self.assertEqual(respond(client, data)["text"], "पानी")
+        self.assertEqual(client.text.translate.call_args.kwargs["model"], "mayura:v1")
+        self.assertRaises(StudyError, respond, client, dict(data, source="mr-IN"))
+        self.assertRaises(StudyError, respond, client, dict(data, target="bad"))

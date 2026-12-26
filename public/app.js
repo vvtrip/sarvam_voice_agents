@@ -1,6 +1,6 @@
 import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
 
-import {studyPage} from './study.mjs'
+import {studyPage,showPassage,clearPassage} from './study.mjs?v=2'
 
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
@@ -236,8 +236,7 @@ let lessonThread={}
 let passage=''
 ui('study').onclick=()=>studyPage({modal,languages,language:saved.language,start(text,source){
   passage=text
-  ui('original').textContent=text
-  ui('sourceNote').hidden=false
+  showPassage(text,source,languages,saved.language)
   ask('Explain the main idea of the selected passage in simple words with one example.')
 }})
 const depthSelect=ui('depth')
@@ -582,9 +581,7 @@ window.addEventListener('pagehide',endVoice)
 function reset(){
   endVoice()
   passage=''
-  ui('original').textContent=''
-  ui('sourceNote').hidden=true
-  ui('sourceNote').open=false
+  clearPassage()
   history=[]
   lessonThread={}
   openingQuestion=""
