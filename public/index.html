@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#faf9f5">
 <title>Ripple — Your voice tutor</title>
-<link rel="stylesheet" href="/style.css?v=13">
-<script defer src="/art.js?v=11"></script>
+<link rel="stylesheet" href="/style.css?v=14">
+<script defer src="/art.js?v=14"></script>
 <script defer src="/voice.js?v=5"></script>
-<script type="module" src="/app.js?v=13"></script>
+<script type="module" src="/app.js?v=14"></script>
 </head>
 <body>
 <header>
@@ -20,12 +20,10 @@
 </header>
 <main>
 <section id="hero">
-<div class="portrait"><canvas id="orb" width="680" height="480" aria-hidden="true"></canvas></div>
-<div class="status"><i></i><span id="state" aria-live="polite">Voice tutor ready</span></div>
+<div class="row controls"><button>Give me an example</button><button>Quiz me</button><button id="speed" aria-label="Playback speed">1×</button><button id="cast" aria-label="Change voice and style">Voice</button></div>
+<div class="status ready"><i></i><span id="state" aria-live="polite">Voice tutor ready</span></div>
 <h1>What are you <em>curious</em> about?</h1>
-<p id="subtitle">Ask out loud, pause anytime, and learn at your pace.</p>
 </section>
-<button id="study" type="button">＋ Learn from a page</button>
 <details id="sourceNote" hidden><summary>Lesson passage</summary><div class="readTools"><label>Translate into <select id="target"></select></label><button id="translate">Translate</button></div>
 <small>Tap a sentence or translate the whole passage.</small>
 <div id="parallel"><div id="original"></div><p id="translated" aria-live="polite" hidden></p></div></details>
@@ -36,25 +34,28 @@
   <button id="beginChallenge">Start</button>
 </aside>
 <div id="turns" aria-live="polite"></div>
-<div class="row controls"><button>Give me an example</button><button>Quiz me</button><button id="speed" aria-label="Playback speed">1×</button><button id="cast" aria-label="Change voice and style">Voice</button></div>
+<div class="row controls"><button>Give me an example</button><button>Quiz me</button><button id="speed" aria-label="Playback speed">1Ã—</button><button id="cast" aria-label="Change voice and style">Voice</button></div>
 </section>
 <div class="dock">
-<form><input aria-label="Ask your tutor" placeholder="Ask anything..." maxlength="600" autocomplete="off"><button id="send" aria-label="Send question" hidden><span data-icon="arrow"></span></button><button type="button" id="mic" aria-label="Start voice conversation"><span data-icon="mic"></span></button></form>
+<form>
+<input aria-label="Ask your tutor" placeholder="Ask by voice or type here…" maxlength="600" autocomplete="off"><button id="send" aria-label="Send question" hidden><span data-icon="arrow"></span></button>
+<button id="study" type="button" aria-label="Learn from a page" title="Learn from a page"><span data-icon="page"></span><span class="study-label">Learn from a page</span></button>
+<button type="button" id="mic" aria-label="Start voice conversation" title="Start voice conversation"><span data-icon="mic"></span></button></form>
 <div id="levels" hidden>
   <div class="record-info"><b>Recording</b><time id="elapsed">0:00</time></div>
   <canvas id="waveform" width="560" height="88" aria-label="Live microphone waveform"></canvas>
   <button id="end" type="button">End &amp; send</button>
 </div>
-<div id="hint" role="status">Tap the mic to start a conversation</div>
-<small class="lesson-notice">Ripple logs questions, voice transcripts and replies to improve lessons. Avoid sharing personal details.</small>
+<div id="hint" role="status"></div>
+<small class="lesson-notice">Ripple logs questions, transcripts and replies. Avoid sharing personal details.</small>
 
 </div>
 <section id="suggestions">
 <div class="row"><h2>Explore a topic</h2><button id="shuffle"><span data-icon="shuffle"></span>Shuffle</button></div>
 <div id="cards"></div>
-<div class="demo-actions"><button id="exampleLesson">Try the pressure cooker lesson</button><a href="/demo.mp4" target="_blank" rel="noopener">▶ Watch demo · 1:15</a></div>
+<div class="demo-actions"><button id="exampleLesson">Try the pressure cooker lesson</button><a href="/demo.mp4" target="_blank" rel="noopener"><span data-icon="play"></span>Watch demo <small>1:15</small></a></div>
 </section>
 </main>
-<dialog><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close"><span data-icon="close"></span></button></div>
+<dialog aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close"><span data-icon="close"></span></button></div>
 <div id="panel"></div></dialog>
 </body></html>

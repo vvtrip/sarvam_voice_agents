@@ -187,12 +187,13 @@ ui('cast').textContent=currentVoice().split('_')[0].replace(/^./,c=>c.toUpperCas
 
 function persist(){localStorage.setItem('ripple-v1',JSON.stringify(saved))}
 function state(label,hint=''){
+  ui('state').parentElement.classList.toggle('ready',label==='Voice tutor ready')
   ui('state').textContent=label
   ui('hint').textContent=hint
 }
 function idle(){
   if(voice)state('Recording','Tap End & send to submit your question')
-  else state('Voice tutor ready','Tap the mic to start a conversation')
+  else state('Voice tutor ready',document.body.classList.contains('session')?'Tap the mic or type a follow-up':'')
 }
 function displayCards(){
   ui('cards').replaceChildren()
@@ -200,7 +201,6 @@ function displayCards(){
   if(!activeTopics.length)nextTopics()
   activeTopics.forEach((question,i)=>{
     const button=document.createElement('button')
-    button.style.background=['#e3e7ff','#ffe4d8','#dfefd9','#ffefc7'][i]
     button.innerHTML='<svg viewBox="0 0 56 48" fill="none" stroke="#1a2245" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+illustrations[i]+'</svg><span>'+icon('up')+'</span>'
     const review=i===0&&due&&page===0
     button.append(review?'Revisit: '+due.concept:question)
@@ -396,7 +396,7 @@ ui('beginChallenge').onclick=()=>{
   if(challenge?.attempts.length===2)return compareAttempts()
   if(challenge){
     challenge=null
-    input.placeholder='Ask anything...'
+    input.placeholder='Ask by voice or type here…'
     showChallenge()
     return
   }
@@ -426,7 +426,7 @@ function updateChallenge(turn,text,stage){
       compareAttempts()
     }
   }else if(challenge?.attempts.length===2)challenge=null
-  input.placeholder=challenge?.attempts.length===1?'Explain it again with the hint…':'Ask anything...'
+  input.placeholder=challenge?.attempts.length===1?'Explain it again with the hint…':'Ask by voice or type here…'
   showChallenge()
 }
 function remember(card){
@@ -590,7 +590,7 @@ function reset(){
   latestConcept=''
   ui('teachBack').hidden=true
   ui('beginChallenge').disabled=false
-  input.placeholder='Ask anything...'
+  input.placeholder='Ask by voice or type here…'
   reviewed=false
   ui('turns').replaceChildren()
   ui('lesson').hidden=true
