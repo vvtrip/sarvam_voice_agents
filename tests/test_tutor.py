@@ -28,6 +28,38 @@ class VoiceTests(unittest.TestCase):
                 self.assertEqual(params["text"], "<happy>Hello!")
                 self.assertEqual(params["speaker"], speaker)
 
+    @patch.dict(os.environ, {"SARVAM_VOICE_ID":"private-clone", "SARVAM_API_KEY":"test-key"})
+    @patch("api.tutor.receipt")
+    def test_studio_preview_and_signed_lesson(self, receipt):
+        clone = self.client.voice_cloning.convert
+        clone.return_value.audio_b64 = "encoded-wave"
+        receipt.return_value = "token"
+        request = dict(op="speak", speaker="studio", language="hi-IN", speech="Untrusted input", tone="happy")
+        sample = respond(self.client, dict(request, preview=True))
+        self.assertEqual(sample["audio"], "encoded-wave")
+        self.assertEqual(clone.call_args.kwargs["voice_id"], "private-clone")
+        self.assertEqual(clone.call_args.kwargs["text"], CONFIG["samples"]["hi-IN"])
+        self.assertEqual(receipt.call_args.args[0]["speaker"], "studio")
+        self.speak.assert_not_called()
+        answer = Mock(message=Mock(content='{"speech":"Steam builds up. The pressure rises."}'))
+        self.client.chat.completions.return_value.choices = [answer]
+        turn = respond(self.client,dict(op="think",history=[dict(role="user",content="Why?")]))
+        data = dict(request, lesson=turn["speech"], signature=turn["signature"], speech="The pressure rises.")
+        respond(self.client,data)
+        self.assertEqual(clone.call_args.kwargs["text"],data["speech"])
+        self.assertEqual(clone.call_args.kwargs["language_code"], "hi-IN")
+        self.assertNotIn("private-clone",str(turn)+str(sample))
+        from study import StudyError
+        self.assertRaises(StudyError, respond, self.client, dict(data, speech="Another line"))
+        self.assertRaises(StudyError, respond, self.client, dict(data, signature="invalid"))
+        self.assertEqual(clone.call_count, 2)
+
+    @patch.dict(os.environ, {"SARVAM_VOICE_ID":""})
+    def test_studio_unconfigured(self):
+        with self.assertRaises(ValueError):
+            respond(self.client,dict(op="speak",speaker="studio",speech="test",preview=True))
+        self.client.voice_cloning.convert.assert_not_called()
+
     def test_rejects_an_unavailable_voice_instead_of_switching(self):
         with self.assertRaises(ValueError):
             respond(self.client, {

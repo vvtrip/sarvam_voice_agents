@@ -61,6 +61,7 @@ Ripple combines voice, language and document processing. All calls run on the Py
 | Teach and assess | Sarvam 105B · `sarvam-105b` | Chooses a teaching action, writes the spoken answer and proposes a practice card. |
 | Recover a failed turn | Sarvam 105B Conversations · `sarvam-105b-conversations` | Answers the same question in plain speech if the main lesson fails validation or encounters a retryable server error. |
 | Generate topics | Sarvam 105B · `sarvam-105b` | Writes eight new questions across eight randomly selected subjects for Shuffle. |
+| Personal voice | Content Studio · Voice Cloning | Plays a fixed sample and lesson replies with a saved voice. The server resolves the studio alias via SARVAM_VOICE_ID. |
 | Speak and preview | **Sarvam’s latest TTS model** · `SARVAM_TTS_MODEL` | Voices lesson replies, replays and speaker previews. The server reads the private beta identifier from its environment. |
 
 <details>
@@ -86,7 +87,7 @@ JSON generation allows 1,050 tokens or 1,500 for detailed replies. Ripple checks
 
 `speak` calls `text_to_speech.convert` with the selected language and speaker. It allows one optional expression cue per clip and enforces the 500-character limit including the cue. The first clip can play while the next is being prepared. Longer replies play in sequence, with up to 480 characters of lesson text per clip. Browser playback speed is independent of the synthesis request.
 
-The [voice catalogue](public/voices.json) lists 32 speaker presets across nine language-specific groups. Malayalam and Odia use the English speaker list while retaining their selected language code. All eleven language choices use the same synthesis model. The server sets synthesis pace to 1.0 by default and accepts 0.85 for slower clips. Speaker presets, expressions and teaching styles are configuration choices.
+The [voice catalogue](public/voices.json) lists 32 speaker presets across nine language-specific groups. Malayalam and Odia use the English speaker list while retaining their selected language code. All eleven languages support the preset synthesis path. The server sets synthesis pace to 1.0 by default and accepts 0.85 for slower clips. Speaker presets, expressions and teaching styles are configuration choices.
 
 </details>
 
@@ -111,6 +112,8 @@ Create a local `.env.local` in the repository root. Supply both values from your
 SARVAM_API_KEY=your_server_key
 SARVAM_TTS_MODEL=identifier_from_your_beta_guide
 ```
+
+Optionally set **SARVAM_VOICE_ID** on the server to a saved Content Studio clone. Open **Voice settings → Speaker → Vaibhav**, then choose **Preview voice**. The choice is saved per language. Anyone using a configured deployment can hear the synthetic voice. The server accepts a fixed preview or clips from a signed tutor response and keeps the ID out of public assets and feedback. Clones use natural delivery with the selected playback speed. Teaching style still controls wording.
 
 Run `vercel dev` and open the localhost URL in Chrome. Use HTTPS when testing microphone access on another device. For production, add the two variables in Vercel’s production environment, then run `vercel deploy --prod`. Keep keys and local environment files out of Git.
 

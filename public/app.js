@@ -86,7 +86,15 @@ function nextTopics(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)prepareTopics()})
 let page=0, voice=null, pending, history=[], reviewed=false, latest='', ticket=0
 
-const {cast,personalities}=await fetch('/voices.json').then(response=>response.json())
+const {cast,personalities,samples}=await fetch('/voices.json?v=2').then(response=>response.json())
+const studioVoice='studio'
+const studioName='Vaibhav'
+let studioAvailable=false
+fetch('/api/tutor').then(response=>response.json()).then(config=>{
+  studioAvailable=config.studio===true
+  if(ui('speaker'))showVoices()
+  else updateCast()
+}).catch(()=>{})
 saved.voices ||= {}
 saved.persona ||= 'storyteller'
 saved.tone ||= 'auto'
@@ -96,6 +104,7 @@ let previewRequest
 function currentVoice(){
   const options=cast[saved.language] || cast['en-IN']
   const preferred=saved.voices[saved.language]
+  if(preferred===studioVoice && studioAvailable)return preferred
   if(preferred && options.includes(preferred))return preferred
   return saved.language==='en-IN' ? options[1] : options[0]
 }
@@ -122,19 +131,6 @@ function stopSample(){
   sample.pause()
   if(ui('preview'))ui('preview').textContent='▶ Preview voice'
 }
-const lines={
-  'en-IN':'Did you know a day on Venus lasts longer than its year? Let’s find out why!',
-  'hi-IN':'क्या तुम्हें पता है कि शुक्र ग्रह का एक दिन उसके एक साल से भी लंबा है? आओ, जानें क्यों!',
-  'mr-IN':'शुक्रावरचा एक दिवस त्याच्या एका वर्षापेक्षा मोठा असतो. असं का बरं?',
-  'ta-IN':'வெள்ளி கிரகத்தில் ஒரு நாள் ஒரு வருடத்தை விட நீளமானது. ஏன் தெரியுமா?',
-  'te-IN':'శుక్రుడిపై ఒక రోజు ఒక సంవత్సరం కంటే ఎక్కువ. ఎందుకో తెలుసా?',
-  'bn-IN':'শুক্র গ্রহের এক দিন তার এক বছরের চেয়েও বড়। কেন জানো?',
-  'gu-IN':'શુક્ર પર એક દિવસ એક વર્ષ કરતાં લાંબો છે. કેમ ખબર છે?',
-  'kn-IN':'ಶುಕ್ರ ಗ್ರಹದಲ್ಲಿ ಒಂದು ದಿನ ಒಂದು ವರ್ಷಕ್ಕಿಂತ ಉದ್ದವಾಗಿದೆ. ಏಕೆ ಗೊತ್ತಾ?',
-  'ml-IN':'ശുക്രനിലെ ഒരു ദിവസം ഒരു വർഷത്തേക്കാൾ നീണ്ടതാണ്. എന്തുകൊണ്ടാണെന്ന് അറിയാമോ?',
-  'pa-IN':'ਸ਼ੁੱਕਰ ਗ੍ਰਹਿ ਦਾ ਇੱਕ ਦਿਨ ਇੱਕ ਸਾਲ ਤੋਂ ਵੀ ਲੰਮਾ ਹੈ। ਪਤਾ ਹੈ ਕਿਉਂ?',
-  'od-IN':'ଶୁକ୍ର ଗ୍ରହର ଗୋଟିଏ ଦିନ ଗୋଟିଏ ବର୍ଷଠାରୁ ଲମ୍ବା। କାହିଁକି ଜାଣିଛ କି?'
-}
 async function previewVoice(){
   if(previewRequest)return stopSample()
   if(!player.paused)cancel()
@@ -145,7 +141,7 @@ async function previewVoice(){
   try{
     const response=await fetch('/api/tutor',{method:'POST',signal:request.signal,
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({op:'speak',speech:lines[saved.language],language:saved.language,speaker:currentVoice(),tone:delivery()})})
+      body:JSON.stringify({op:'speak',preview:true,speech:samples[saved.language],language:saved.language,speaker:currentVoice(),tone:delivery()})})
     const result=await response.json()
     if(request!==previewRequest)return
     if(!result.audio)throw new Error(result.error||'Try another voice.')
@@ -161,15 +157,21 @@ async function previewVoice(){
 }
 sample.onended=stopSample
 $('dialog').addEventListener('close',stopSample)
+function updateCast(){
+  const id=currentVoice()
+  ui('cast').textContent=id===studioVoice?studioName:id.split('_')[0].replace(/^./,c=>c.toUpperCase())
+}
 function showVoices(){
   ui('speaker').replaceChildren()
+  if(studioAvailable)ui('speaker').add(new Option(studioName+' · Content Studio clone',studioVoice))
   for(const id of cast[saved.language] || cast['en-IN']){
     const [name,lang,...parts]=id.split('_')
     const label=name[0].toUpperCase()+name.slice(1)+' · '+parts.join(' ')
     ui('speaker').add(new Option(label,id))
   }
   ui('speaker').value=currentVoice()
-  ui('cast').textContent=ui('speaker').selectedOptions[0].text.split(' · ')[0]
+  updateCast()
+  ui('tone').closest('label').hidden=currentVoice()===studioVoice
   ui('styleDetail').textContent=personalities[saved.persona].detail
 }
 function setupVoice(){
@@ -183,7 +185,7 @@ function setupVoice(){
 ui('cast').onclick=()=>ui('settings').click()
 ui('speed').onclick=()=>changeSpeed(speeds[(speeds.indexOf(saved.pace)+1)%speeds.length])
 changeSpeed(saved.pace)
-ui('cast').textContent=currentVoice().split('_')[0].replace(/^./,c=>c.toUpperCase())
+updateCast()
 
 function persist(){localStorage.setItem('ripple-v1',JSON.stringify(saved))}
 function state(label,hint=''){
@@ -263,13 +265,15 @@ function failed(id,error){
 }
 let lastSample
 let timings={}
+let latestSignature
 async function say(speech,id,language=saved.language,speaker=currentVoice(),trace=startTrace()){
   const started=performance.now()
-  const tone=delivery()
+  const tone=speaker===studioVoice?'natural':delivery()
+  const proof=speaker===studioVoice?{lesson:speech,signature:latestSignature}:{}
   state('Preparing voice','Tap the mic to interrupt')
   try{
     const [opening,...rest]=clipsFor(speech)
-    const result=await api('speak',{speech:opening,language,speaker,tone,trace:{...trace,last:rest.length===0}})
+    const result=await api('speak',{speech:opening,language,speaker,tone,...proof,trace:{...trace,last:rest.length===0}})
     if(id!==ticket)return
     async function playClip(clip,final){
       if(id!==ticket)return
@@ -287,7 +291,7 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
     // Limit lookahead to one clip and honour interruption between clips.
     function prepare(index){
       if(index>=rest.length || id!==ticket)return null
-      return api('speak',{speech:rest[index],language,speaker,tone,
+      return api('speak',{speech:rest[index],language,speaker,tone,...proof,
         trace:{...trace,first:false,last:index===rest.length-1}}).catch(()=>null)
     }
     let tail
@@ -459,6 +463,7 @@ async function ask(text,asrMs=0,trace=startTrace()){
     if(turn.action==='review')reviewed=true
     timings.thinkMs=Math.round(performance.now()-thoughtStart)
     latest=turn.speech
+    latestSignature=turn.signature
     bubble('assistant',latest)
     if(stage && challenge.topic && turn.memory){
       turn.memory.concept=challenge.topic
@@ -586,6 +591,7 @@ function reset(){
   lessonThread={}
   openingQuestion=""
   latest=''
+  latestSignature=undefined
   challenge=null
   latestConcept=''
   ui('teachBack').hidden=true

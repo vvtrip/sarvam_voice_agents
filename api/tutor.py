@@ -1,5 +1,6 @@
 """Ripple's single-turn API. Lesson memory stays in the browser."""
 import base64
+import hmac
 import json
 import logging
 import os
@@ -39,11 +40,26 @@ class LanguageMismatch(RuntimeError):
     """A model turn drifted out of the selected teaching language."""
 
 
+CLONE = "studio"
+
+
+def studio_id():
+    return os.getenv("SARVAM_VOICE_ID", "").strip()
+
+
+def lesson_signature(speech):
+    # Only allow the public player to request clips from a tutor reply.
+    key = os.environ["SARVAM_API_KEY"].encode()
+    return hmac.digest(key, b"ripple-lesson:" + speech.encode(), "sha256").hex()
+
+
 def selected_voice(data, language):
     voices = CONFIG["cast"].get(language, CONFIG["cast"]["en-IN"])
     speaker = data.get("speaker")
     if speaker is None:
         return voices[1] if language == "en-IN" else voices[0]
+    if speaker == CLONE and studio_id():
+        return speaker
     if speaker not in voices:
         raise ValueError("Choose a voice for the selected language.")
     return speaker
@@ -221,6 +237,8 @@ def teach(client, data, language, style, *, plain=False):
             "answer": turn["speech"],
             "mastered": False,
         }
+    if studio_id():
+        turn["signature"] = lesson_signature(turn["speech"])
     return turn
 
 
@@ -228,21 +246,46 @@ def synthesise(client, data, language):
     speaker = selected_voice(data, language)
     tone = data.get("tone")
     cue = f"<{tone}>" if tone in ("happy", "confused", "whisper") else ""
-    text = MARKUP.sub("", data["speech"]).strip()
+    if speaker == CLONE:
+        cue = ""
+        if data.get("preview") is True:
+            text = CONFIG["samples"][language]
+        else:
+            lesson = data.get("lesson")
+            signature = data.get("signature")
+            if (not isinstance(lesson, str) or not 0 < len(lesson) <= 2000
+                    or not isinstance(signature, str) or not signature.isascii()
+                    or not hmac.compare_digest(lesson_signature(lesson), signature)
+                    or data["speech"] not in lesson):
+                raise StudyError("Start a new lesson to hear this voice.")
+            text = data["speech"].strip()
+    else:
+        text = MARKUP.sub("", data["speech"]).strip()
     if not text or len(text) + len(cue) > 500:
         raise ValueError("Please shorten the clip.")
-    result = client.text_to_speech.convert(
-        model=os.environ["SARVAM_TTS_MODEL"], language_code=language,
-        speaker=speaker, text=cue + text, pace=0.85 if data.get("pace") == 0.85 else 1.0,
-    )
-    if getattr(result, "warnings", None):
-        logging.warning("Speech warning on request %s", getattr(result, "request_id", "unknown"))
+    pace = 0.85 if data.get("pace") == 0.85 else 1.0
+    if speaker == CLONE:
+        result = client.voice_cloning.convert(
+            voice_id=studio_id(), language_code=language, text=text,
+            output_audio_codec="wav", pace=pace,
+        )
+        audio = result.audio_b64
+        if not audio:
+            raise StudyError("No audio returned. Try the voice preview again.")
+    else:
+        result = client.text_to_speech.convert(
+            model=os.environ["SARVAM_TTS_MODEL"], language_code=language,
+            speaker=speaker, text=cue + text, pace=pace,
+        )
+        if getattr(result, "warnings", None):
+            logging.warning("Speech warning on request %s", getattr(result, "request_id", "unknown"))
+        audio = result.audios[0]
     rating_token = receipt({
         "speaker": speaker, "language": language,
         "expression": cue.strip("<>") or "natural", "characters": len(text),
         "request_id": getattr(result, "request_id", None),
     })
-    return {"audio": result.audios[0], "receipt": rating_token}
+    return {"audio": audio, "receipt": rating_token}
 
 
 FIELDS = (
@@ -350,6 +393,9 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.flush()
         if hasattr(self, "trace_data") and self.trace_data.get('op') != 'feedback':
             publish(self.trace_data, result, self.trace_start, status)
+
+    def do_GET(self):
+        self.reply(200, {"studio": bool(studio_id())})
 
     def do_POST(self):
         self.trace_start = time.time()
