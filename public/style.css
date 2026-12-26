@@ -176,6 +176,12 @@ dialog .voice-grid label{margin-bottom:0}
   #depth{width:35%}
 }
 
+.ideas{font-size:13px;width:100%;border-collapse:collapse;overflow-wrap:anywhere}
+.ideas caption{font-weight:600;text-align:left;margin:8px 0}
+.ideas td,.ideas th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}
+.ideas .explained{color:#106347}
+.ideas .contradicted{color:#a33323}
+.ideas td:first-child{width:48%}
 #study{color:var(--blue);border:1px solid var(--line);background:white;margin:12px auto 0;padding:8px 16px}
 .session #study{display:none}
 #sourceNote{max-width:700px;margin:8px auto 14px;text-align:left;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:white;overflow-wrap:anywhere}

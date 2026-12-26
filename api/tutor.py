@@ -13,7 +13,7 @@ from threading import Lock
 
 from sarvamai import SarvamAI
 
-from study import StudyError, scan, excerpt
+from study import StudyError, scan, excerpt, assess
 from observability import publish, receipt, save_feedback
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,6 +293,8 @@ def respond(client, data):
     if language not in LANGUAGES:
         language = "en-IN"
     op = data.get("op")
+    if op == "assess":
+        return assess(client, data, language)
     if op == "scan":
         if data.get("source") not in LANGUAGES:
             raise StudyError("Choose the language on the page.")

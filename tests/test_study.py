@@ -29,3 +29,19 @@ class PageTests(unittest.TestCase):
         self.assertIn(data["passage"], messages[1]["content"])
         self.assertEqual(messages[-1]["content"], "Why?")
         self.assertRaises(StudyError, respond, client, dict(data, passage="x"*1001))
+
+    def test_compare_uses_the_same_criteria_for_both_tries(self):
+        client = Mock()
+        client.chat.completions.return_value.choices = [Obj(message=Obj(content='{"ideas":["Steam builds up.","Water gets hotter."]}'))]
+        client.decisions.create.return_value.answers = {
+            "idea0_try0": Obj(choice="explained", confidence=.9),
+            "idea0_try1": Obj(choice="contradicted", confidence=.4),
+            "idea1_try0": Obj(choice="missing", confidence=.8),
+            "idea1_try1": Obj(choice="explained", confidence=.9),
+        }
+        data = dict(op="assess", reference="How pressure works", attempts=["Steam", "Steam and heat"])
+        checks = respond(client, data)["checks"]
+        self.assertEqual(checks[0]["labels"], ["explained", "unclear"])
+        self.assertEqual(checks[1]["labels"], ["missing", "explained"])
+        self.assertEqual(len(client.decisions.create.call_args.kwargs["questions"]), 4)
+        self.assertRaises(StudyError, respond, client, dict(data, attempts=["one"]))

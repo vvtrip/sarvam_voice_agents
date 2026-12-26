@@ -332,6 +332,21 @@ function showChallenge(){
     stage===1?'Use the hint to explain it one more time.':'Compare the two explanations you gave.'
   ui('beginChallenge').textContent=stage<0?'Start':stage===2?'Compare':'Exit'
 }
+function showChecks(area,checks){
+  const table=document.createElement('table')
+  table.className='ideas'
+  table.innerHTML='<caption>Ideas in your explanation</caption><thead><tr><th>Idea</th><th>First</th><th>Second</th></tr></thead>'
+  for(const check of checks){
+    const row=table.insertRow()
+    row.insertCell().textContent=check.idea
+    for(const label of check.labels){
+      const cell=row.insertCell()
+      cell.textContent=label[0].toUpperCase()+label.slice(1)
+      cell.className=label
+    }
+  }
+  area.prepend(table)
+}
 function comparison(item,parent=ui('panel')){
   const area=document.createElement('section')
   area.className='comparison'
@@ -346,10 +361,37 @@ function comparison(item,parent=ui('panel')){
   next.textContent=item.feedback
   area.append(next)
   parent.append(area)
+  if(item.checks)showChecks(area,item.checks)
+  return area
 }
 function compareAttempts(){
   modal('Teach it back','')
-  comparison(challenge)
+  const item=challenge
+  const area=comparison(item)
+  if(item.checks||!item.reference)return
+  const status=document.createElement('small')
+  status.setAttribute('role','status')
+  area.prepend(status)
+  async function check(){
+    status.textContent='Checking the same two ideas in both attempts…'
+    try{
+      const response=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'assess',attempts:item.attempts,reference:item.reference,language:item.language})})
+      if(!response.ok)throw Error()
+      const {checks}=await response.json()
+      item.checks=checks
+      status.remove()
+      showChecks(area,checks)
+      const card=saved.cards.find(c=>c.concept===item.topic)
+      if(saved.remember && card?.comparison===item.record){
+        card.comparison.checks=checks
+        persist()
+      }
+    }catch{
+      status.textContent='Idea check unavailable. You can still compare both attempts below.'
+    }
+  }
+  check()
 }
 ui('beginChallenge').onclick=()=>{
   if(challenge?.attempts.length===2)return compareAttempts()
@@ -362,7 +404,7 @@ ui('beginChallenge').onclick=()=>{
   if(!latest||voice)return
   cancel()
   idle()
-  challenge={topic:latestConcept||history.find(turn=>turn.role==='user')?.content.slice(0,80)||'Lesson',attempts:[]}
+  challenge={reference:latest,language:saved.language,topic:latestConcept||history.find(turn=>turn.role==='user')?.content.slice(0,80)||'Lesson',attempts:[]}
   showChallenge()
   input.placeholder='Explain it in your own words…'
 }
@@ -379,7 +421,7 @@ function updateChallenge(turn,text,stage){
       }
       const card=saved.cards.find(c=>c.concept===challenge.topic)
       if(saved.remember && card){
-        card.comparison={attempts:[...challenge.attempts],feedback:challenge.feedback}
+        card.comparison=challenge.record={attempts:[...challenge.attempts],feedback:challenge.feedback}
         persist()
       }
       compareAttempts()
@@ -483,7 +525,17 @@ async function submitRecording(clips){
       if(id!==ticket)return
       if(result.text?.trim())transcript.push(result.text.trim())
     }
-    if(transcript.length)ask(transcript.join(' '),Math.round(performance.now()-started),{...trace,first:false})
+    if(transcript.length && challenge && challenge.attempts.length<2){
+      modal('Check what Ripple heard','<label>Your explanation<textarea id="correct" rows="5"></textarea></label><button id="submitTry">Send explanation</button>')
+      const field=ui('correct')
+      field.value=transcript.join(' ')
+      idle()
+      ui('submitTry').onclick=()=>{
+        if(!field.value.trim())return
+        $('dialog').close()
+        ask(field.value,Math.round(performance.now()-started),{...trace,first:false})
+      }
+    }else if(transcript.length)ask(transcript.join(' '),Math.round(performance.now()-started),{...trace,first:false})
     else state('No words recognised','Tap the microphone and try again.')
   }catch(error){
     if(id===ticket)state('Transcription failed',error.message)
