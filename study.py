@@ -70,11 +70,12 @@ def assess(client, data, language):
     questions = {}
     for i, idea in enumerate(ideas):
         for j in range(2):
-            target = f"Attempt {j+1} alone, in any language, relative to this claim: {idea}"
-            questions[f"idea{i}_try{j}"] = {"type": "choice", "criteria": {
-                "explained": target + " — conveys the claim correctly in the learner’s own words.",
-                "missing": target + " — omits it or only hints at it.",
-                "contradicted": target + " — explicitly states an incompatible idea.",
+            questions[f"idea{i}_try{j}"] = {"type": "choice",
+                "instructions": f"Judge only Attempt {j+1}. Does it explain this idea? {idea} Accept equivalents across languages.",
+                "criteria": {
+                "explained": "States the idea correctly, including paraphrases.",
+                "missing": "The idea is absent or incomplete.",
+                "contradicted": "Directly contradicts the idea.",
             }}
     result = client.decisions.create(model="sarvam-prism", questions=questions,
                                      state={"Attempt 1":attempts[0], "Attempt 2":attempts[1]})

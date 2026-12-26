@@ -45,7 +45,13 @@ class PageTests(unittest.TestCase):
         checks = respond(client, data)["checks"]
         self.assertEqual(checks[0]["labels"], ["explained", "unclear"])
         self.assertEqual(checks[1]["labels"], ["missing", "explained"])
-        self.assertEqual(len(client.decisions.create.call_args.kwargs["questions"]), 4)
+        questions = client.decisions.create.call_args.kwargs["questions"]
+        self.assertEqual(len(questions), 4)
+        for i in range(2):
+            a, b = questions[f"idea{i}_try0"], questions[f"idea{i}_try1"]
+            self.assertEqual(a["criteria"], b["criteria"])
+            self.assertIn("Attempt 1", a["instructions"])
+            self.assertIn("Attempt 2", b["instructions"])
         self.assertRaises(StudyError, respond, client, dict(data, attempts=["one"]))
 
     def test_translate(self):
