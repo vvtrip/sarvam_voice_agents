@@ -18,6 +18,8 @@ class PageTests(unittest.TestCase):
         request = dict(op="scan", source="hi-IN", image=base64.b64encode(b"\xff\xd8\xffphoto").decode())
         self.assertEqual(respond(client, request)["text"], "First\n\nSecond")
         self.assertEqual(doc.parse.call_args.kwargs["language"], "hi-IN")
+        doc.get_results.assert_called_once_with("page", format="json")
+        self.assertEqual(doc.parse.call_args.kwargs["output_format"], "json")
         self.assertRaises(StudyError, respond, client, dict(request, image="invalid"))
 
     def test_grounded_turn(self):

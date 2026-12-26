@@ -17,7 +17,7 @@ def scan(client, data):
     if not image.startswith(b"\xff\xd8\xff") or len(image) > 2000000:
         raise StudyError("Choose a smaller JPEG page.")
     job = client.doc_ai.parse(file=[("page.jpg", image, "image/jpeg")],
-                              language=data["source"], output_format="md", auto_orient=True)
+                              language=data["source"], output_format="json", auto_orient=True)
     deadline = time.monotonic() + 46
     status = job.status
     while status.lower() in ("pending", "processing", "running", "queued", "in_progress", "started"):
@@ -27,7 +27,7 @@ def scan(client, data):
         status = client.doc_ai.get_status(job.job_id).status
     if status.lower() not in ("completed", "partially_completed"):
         raise StudyError("Couldn’t read this page. Try a clearer photo or paste the text.")
-    result = client.doc_ai.get_results(job.job_id, format="md")
+    result = client.doc_ai.get_results(job.job_id, format="json")
     paragraphs = [block.text.strip() for doc in result.documents for page in doc.pages or []
                   for block in page.blocks or [] if block.text and block.text.strip()]
     if not paragraphs:
