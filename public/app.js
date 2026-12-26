@@ -1,5 +1,7 @@
 import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
 
+import {studyPage} from './study.mjs'
+
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
 const input=$('input')
@@ -231,6 +233,13 @@ function cancel(){
 }
 // Each spoken question spans independent serverless requests.
 let lessonThread={}
+let passage=''
+ui('study').onclick=()=>studyPage({modal,languages,language:saved.language,start(text,source){
+  passage=text
+  ui('original').textContent=text
+  ui('sourceNote').hidden=false
+  ask('Explain the main idea of the selected passage in simple words with one example.')
+}})
 const depthSelect=ui('depth')
 depthSelect.value=saved.depth||'auto'
 depthSelect.onchange=()=>{
@@ -403,7 +412,7 @@ async function ask(text,asrMs=0,trace=startTrace()){
     const {history:recent,cards}=lessonContext(history,lessonThread,saved.cards,saved.remember)
     const stage=challenge && challenge.attempts.length<2 ? (challenge.attempts.length?'second':'first') : null
     ui('beginChallenge').disabled=true
-    const turn=await api('think',{teachBack:stage,trace:{...trace,last:false},language,speaker,depth:depthSelect.value,thread:lessonThread,history:recent,memories:{cards,reviewed}})
+    const turn=await api('think',{passage,teachBack:stage,trace:{...trace,last:false},language,speaker,depth:depthSelect.value,thread:lessonThread,history:recent,memories:{cards,reviewed}})
     if(id!==ticket)return
     lessonThread=advanceLesson(lessonThread,turn,text)
     if(turn.action==='review')reviewed=true
@@ -520,6 +529,10 @@ ui('end').onclick=()=>voice?.finish()
 window.addEventListener('pagehide',endVoice)
 function reset(){
   endVoice()
+  passage=''
+  ui('original').textContent=''
+  ui('sourceNote').hidden=true
+  ui('sourceNote').open=false
   history=[]
   lessonThread={}
   openingQuestion=""

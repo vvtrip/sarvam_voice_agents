@@ -44,12 +44,17 @@ The model chooses the teaching action. The browser controls recording, API order
 - **My learning** stores practice cards in this browser. Cards are due after one day, or five days when Ripple judges an answer independently correct. You can practise early or clear cards.
 - **Teaching languages** include English, Hindi, Marathi, Tamil, Telugu, Bengali, Gujarati, Kannada, Malayalam, Punjabi and Odia. Speaker selection varies by language. Malayalam and Odia use the English speaker list.
 
+## Learn from a page
+
+Choose **Learn from a page** and set the printed language before selecting a photo. Ripple resizes one image in the browser and sends the JPEG to Sarvam Document AI for parsing. Check the text, highlight a section or paste up to 1,000 characters. The selected passage accompanies follow-ups until New topic or reload. The browser keeps the passage in session memory. Lesson replies and saved practice cards can contain details from it.
+
 ## Sarvam models used in Ripple
 
-Ripple uses **four model configurations** across five tasks. All calls run on the Python server through the pinned `sarvamai==0.1.54a1` SDK. The [API handler](api/tutor.py) contains the model calls, and the [lesson prompt](api/lesson.txt) defines how the tutor chooses its next move.
+Ripple combines voice, language and document processing. All calls run on the Python server through the pinned `sarvamai==0.1.54a1` SDK. The [API handler](api/tutor.py) contains the model calls, and the [lesson prompt](api/lesson.txt) defines how the tutor chooses its next move.
 
 | Task | Sarvam model | What Ripple uses it for |
 | --- | --- | --- |
+| Read a page | Document AI · Sarvam Vision | Parses a photo into editable text blocks for the learner to select. |
 | Recognise speech | Saaras v3 · `saaras:v3` | Transcribes a recorded question, including mixed-language speech. Typed questions skip this step. |
 | Teach and assess | Sarvam 105B · `sarvam-105b` | Chooses a teaching action, writes the spoken answer and proposes a practice card. |
 | Recover a failed turn | Sarvam 105B Conversations · `sarvam-105b-conversations` | Answers the same question in plain speech if the main lesson fails validation or encounters a retryable server error. |

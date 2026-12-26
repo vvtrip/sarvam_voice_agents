@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#faf9f5">
 <title>Ripple — Your voice tutor</title>
-<link rel="stylesheet" href="/style.css?v=11">
+<link rel="stylesheet" href="/style.css?v=12">
 <script defer src="/art.js?v=11"></script>
 <script defer src="/voice.js?v=5"></script>
-<script type="module" src="/app.js?v=11"></script>
+<script type="module" src="/app.js?v=12"></script>
 </head>
 <body>
 <header>
@@ -25,6 +25,8 @@
 <h1>What are you <em>curious</em> about?</h1>
 <p id="subtitle">Ask out loud, pause anytime, and learn at your pace.</p>
 </section>
+<button id="study" type="button">＋ Learn from a page</button>
+<details id="sourceNote" hidden><summary>Lesson passage</summary><p id="original"></p></details>
 <section id="lesson" hidden>
 <div class="row"><button id="new"><span data-icon="plus"></span>New topic</button><select id="depth" title="Length of the next reply" aria-label="Answer length"><option value="auto">Auto depth</option><option value="brief">Brief</option><option value="normal">Standard</option><option value="deep">In depth</option></select><button id="replay"><span data-icon="volume"></span>Replay</button></div>
 <aside id="teachBack" hidden aria-label="Teach it back">
