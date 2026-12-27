@@ -166,7 +166,7 @@ Chrome holds the recording locally until **End & send**. The server sends lesson
 
 Set `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` and `LANGSMITH_TRACING=true` on the server. A spoken trace groups transcription, the teaching decision and speech generation. It records stage timings, status, response lengths and the teaching action. 
 
-When server-side tracing is enabled, new typed questions, spoken transcripts and lesson replies are traced by default. The opening question titles the turns until New topic. The root input shows the opening and current questions. The teaching span includes the reply. Raw audio, saved cards and the full history are excluded. Masking of email addresses, long numbers and token-like strings is best effort. Set LANGSMITH_TRACING=false on the server to disable tracing.
+When server-side tracing is enabled, new typed questions, spoken transcripts and lesson replies are traced by default. The opening question titles the turns until New topic. The root input shows the opening and current questions. Open the root run’s **Outputs → answer** for the tutor’s complete spoken text (up to 1,800 characters). The teaching span retains the reply even if playback stops. A signed copy of the lesson accompanies the final speech clip so multi-clip and replay traces retain the whole answer. No text from arbitrary synthesis requests, previews or introductions is logged as a tutor answer. Internal lesson state and signatures are excluded from the answer. Raw audio, saved cards and the full history are excluded. Masking of email addresses, long numbers and token-like strings is best effort. Set LANGSMITH_TRACING=false on the server to disable tracing.
 
 ### Collect beta observations
 

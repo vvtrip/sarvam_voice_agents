@@ -285,11 +285,16 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
   const reply=latestReply
   const started=performance.now()
   const tone=speaker===studioVoice?'natural':delivery()
-  const proof=speaker===studioVoice?{lesson:speech,signature:latestSignature}:{}
+  const signature=latestSignature
+  // The last clip closes the root trace. Include the entire signed reply there,
+  // even with preset voices. The studio speaker needs proof on all clips.
+  function proof(last){
+    return last||speaker===studioVoice ? {lesson:speech,signature} : {}
+  }
   state('Preparing voice','Tap the mic to interrupt')
   try{
     const [opening,...rest]=clipsFor(speech)
-    const result=await api('speak',{speech:opening,language,speaker,tone,...proof,trace:{...trace,last:rest.length===0}})
+    const result=await api('speak',{speech:opening,language,speaker,tone,...proof(!rest.length),trace:{...trace,last:!rest.length}})
     if(id!==ticket)return
     async function playClip(clip,final){
       if(id!==ticket)return
@@ -307,7 +312,7 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
     // Limit lookahead to one clip and honour interruption between clips.
     function prepare(index){
       if(index>=rest.length || id!==ticket)return null
-      return api('speak',{speech:rest[index],language,speaker,tone,...proof,
+      return api('speak',{speech:rest[index],language,speaker,tone,...proof(index===rest.length-1),
         trace:{...trace,first:false,last:index===rest.length-1}}).catch(()=>null)
     }
     let tail

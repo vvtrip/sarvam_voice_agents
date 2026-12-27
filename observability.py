@@ -24,13 +24,13 @@ def stamp(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
 
 
-def question_text(value):
+def question_text(value, limit=900):
     if not isinstance(value, str):
         return ""
-    text = " ".join(value.split())[:900]
+    text = " ".join(value[:limit+256].split())
     text = re.sub(r"[^\s@]+@[^\s@]+", "[email]", text)
     text = re.sub(r"(?<!\w)\+?\d[\d ()-]{7,}\d", "[number]", text)
-    return re.sub(r"(?i)\b(?:sk-|lsv2_|Bearer\s+)\S+", "[secret]", text)
+    return re.sub(r"(?i)\b(?:sk-|lsv2_|Bearer\s+)\S+", "[secret]", text)[:limit]
 
 
 def build_runs(data, result, started, ended, status, secret):
@@ -82,8 +82,11 @@ def build_runs(data, result, started, ended, status, secret):
         if isinstance(history,list) and history and isinstance(history[-1],dict) and history[-1].get("role")=="user":
             current = question_text(history[-1].get("content"))
             metrics["question"] = current
-        if result.get("speech"):
-            outputs["answer"] = question_text(result["speech"])
+        if status < 400 and result.get("speech"):
+            outputs["answer"] = question_text(result["speech"], limit=1800)
+    elif op == "speak" and result.get("answer"):
+        # Verified by the API handler. No raw client text or audio belongs in outputs.
+        outputs["answer"] = question_text(result["answer"], limit=1800)
     opening = opening or current
     title = (opening[:92]+"…") if len(opening)>96 else opening
     details = {"language":language}
@@ -113,6 +116,15 @@ def build_runs(data, result, started, ended, status, secret):
     # LangSmith can retain the first end_time; only close a trace once.
     final = status>=400 or context.get("last",True) or (op=="listen" and not result.get("text"))
     patch = {}
+    # Keep the full answer when the final TTS patch replaces the root outputs.
+    # Also record it before playback in case the learner interrupts the tutor.
+    if outputs.get("answer"):
+        end["outputs"]["answer"] = outputs["answer"]
+        if not final:
+            if context.get("first",True):
+                parent["outputs"] = {"answer":outputs["answer"]}
+            else:
+                patch["outputs"] = {"answer":outputs["answer"]}
     if final:
         end["outputs"]["complete"] = True
         patch.update(end)
@@ -123,19 +135,29 @@ def build_runs(data, result, started, ended, status, secret):
     return batch
 
 
+def send_trace(key, method, route, payload):
+    request = Request(
+        "https://api.smith.langchain.com/runs"+route, method=method,
+        data=json.dumps(payload).encode(),
+        headers={"x-api-key":key,"Content-Type":"application/json"},
+    )
+    with urlopen(request,timeout=3) as response:
+        response.read()
+
+
 def publish(data, result, started, status):
     key = os.getenv("LANGSMITH_API_KEY")
     if not key or os.getenv("LANGSMITH_TRACING","").lower() != "true":
         return
     try:
         batch = build_runs(data,result,started,time.time(),status,key)
-        request = Request(
-            "https://api.smith.langchain.com/runs/batch",
-            data=json.dumps(batch).encode(),
-            headers={"x-api-key":key,"Content-Type":"application/json"},
-        )
-        with urlopen(request,timeout=3) as response:
-            response.read()
+        # The batch endpoint rejects the entire batch if a PATCH has no
+        # end_time. Only the single-run endpoint accepts open-turn updates.
+        partial = [update for update in batch["patch"] if "end_time" not in update]
+        batch["patch"] = [update for update in batch["patch"] if "end_time" in update]
+        send_trace(key,"POST","/batch",batch)
+        for update in partial:
+            send_trace(key,"PATCH","/"+update["id"],update)
     except Exception as exc:
         logging.warning("Trace unavailable: %s %s",type(exc).__name__,getattr(exc,"code",""))
 

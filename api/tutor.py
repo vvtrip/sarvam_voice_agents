@@ -53,6 +53,19 @@ def lesson_signature(speech):
     return hmac.digest(key, b"ripple-lesson:" + speech.encode(), "sha256").hex()
 
 
+def verified_reply(data):
+    """Bind a speech clip to its complete tutor answer, including on replay."""
+    lesson = data.get("lesson")
+    signature = data.get("signature")
+    clip = data.get("speech")
+    if (isinstance(lesson, str) and 0 < len(lesson) <= 1800
+            and isinstance(clip, str) and clip.strip() and clip in lesson
+            and isinstance(signature, str) and signature.isascii()
+            and hmac.compare_digest(lesson_signature(lesson), signature)):
+        return lesson
+    return None
+
+
 def selected_voice(data, language):
     voices = CONFIG["cast"].get(language, CONFIG["cast"]["en-IN"])
     speaker = data.get("speaker")
@@ -90,30 +103,95 @@ def lesson_budget(data, question):
     return BUDGETS[depth]
 
 
-def parse_lesson(raw, plain=False, limit=900):
-    text = (raw or "").strip()
-    if not text:
+# The fallback sometimes continues a prose reply with the structured lesson
+# schema. Separate the two before budgeting, signing, tracing or synthesising.
+SPOKEN_FIELDS = ("speech", "response", "reply", "spoken_reply", "explanation", "text")
+LESSON_FIELDS = (
+    "action|topic|thread|takeaway|difficulty|anchor|switched|memory|concept|"
+    "question|answer|mastered|speech|spoken_reply|response|reply|explanation|text"
+)
+# Detect quoted keys and bare lesson-state fields after a delimiter.
+# Ordinary prose such as "a thread: a strand of fibre" is fine.
+QUOTE = r"""["'“”‘’`]"""
+FIELD_BOUNDARY = re.compile(
+    rf"(?:{QUOTE}(?:{LESSON_FIELDS}){QUOTE}|"
+    r"[{,\n，]\s*(?:thread|takeaway|difficulty|anchor|switched|memory|mastered))\s*[:：]",
+    re.I,
+)
+SPEECH_PREFIX = re.compile(
+    rf"^{QUOTE}?(?:{'|'.join(SPOKEN_FIELDS)}){QUOTE}?\s*[:：]\s*", re.I
+)
+
+
+def spoken_text(value):
+    """Keep a recoverable explanation, never internal JSON fields or broken wrappers."""
+    text = MARKUP.sub("", value).strip()
+    text = re.sub(r'\\+(?=["{}])', '', text)
+    if text.startswith(("{", "[")) and FIELD_BOUNDARY.search(text):
+        raise InvalidLesson("structured content inside speech")
+    text = SPEECH_PREFIX.sub("", text)
+    marker = FIELD_BOUNDARY.search(text)
+    if marker:
+        text = text[:marker.start()].rstrip(" \n\r\t,\"'“”‘’\x60，{")
+        if text.startswith(('"', '“')):
+            text = text[1:].strip()
+    if not text or text.startswith(('{', '[', '\x60\x60\x60')) or FIELD_BOUNDARY.search(text):
+        raise InvalidLesson("metadata without a usable answer")
+    return text
+
+
+def decode_turn(text, plain):
+    if not isinstance(text,str) or not text.strip():
         raise InvalidLesson("empty")
-    if plain and not text.startswith(("{", "[", "```")):
-        turn = {"action":"teach", "speech":text, "memory":None}
-    else:
-        begin, end = text.find("{"), text.rfind("}")
-        if begin < 0 or end < begin:
-            raise InvalidLesson("no object")
+    text = text.strip()
+    if text.startswith('"') and text.endswith('"'):
         try:
-            turn = json.loads(text[begin:end+1])
-        except json.JSONDecodeError as exc:
-            raise InvalidLesson("invalid JSON") from exc
-        if not isinstance(turn, dict):
-            raise InvalidLesson("invalid turn")
-    for field in ("speech", "response", "reply", "spoken_reply", "explanation", "text"):
+            decoded = json.loads(text)
+            if isinstance(decoded,str):
+                text = decoded.strip()
+        except json.JSONDecodeError:
+            pass
+    if text.startswith('\x60\x60\x60'):
+        text = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", text, flags=re.I).strip()
+    if text.startswith(r'{\"'):
+        text = text.replace(r'\"','"')
+    if plain and not text.startswith(("{","[")):
+        return {"speech":text}
+    start = text.find("{")
+    if start < 0:
+        raise InvalidLesson("no object")
+    try:
+        turn, _ = json.JSONDecoder().raw_decode(text, start)
+    except json.JSONDecodeError as exc:
+        # A broken thread or memory often follows a complete, decodable string.
+        # Only recover a top-level speech field before the damaged metadata.
+        body = text[start+1:]
+        match = re.search(r'(?:^|,)\s*"speech"\s*:\s*', body, re.I)
+        if match and "{" not in body[:match.start()]:
+            try:
+                speech, _ = json.JSONDecoder().raw_decode(body, match.end())
+                if isinstance(speech,str):
+                    return {"speech":speech}
+            except json.JSONDecodeError:
+                pass
+        raise InvalidLesson("invalid JSON") from exc
+    if not isinstance(turn, dict):
+        raise InvalidLesson("invalid turn")
+    return turn
+
+
+def parse_lesson(raw, plain=False, limit=900):
+    turn = decode_turn(raw, plain)
+    for field in SPOKEN_FIELDS:
         value = turn.get(field)
-        if isinstance(value, str):
-            speech = MARKUP.sub("", value).strip()
-            if speech:
-                break
+        if isinstance(value,str) and value.strip():
+            speech = spoken_text(value)
+            break
     else:
         raise InvalidLesson("missing spoken field")
+    # Whitelist returned fields so a malformed alias cannot reach the client.
+    turn = {key:turn[key] for key in ("action", "topic", "thread", "memory") if key in turn}
+    turn.setdefault("action","teach")
     if len(speech)>limit:
         stops = list(re.finditer(r"[.!?।。؟](?=\s|$)", speech[:limit+1]))
         stops = [m for m in stops if m.end()<=limit]
@@ -158,6 +236,7 @@ def teach(client, data, language, style, *, plain=False):
         "\nKeep the same tutor throughout. Teaching style affects delivery only. "
         "Do not switch characters, act out other speakers, or assign a gender to the learner. "
         "Use gender-neutral first-person phrasing where possible."
+        "\nKeep all state fields outside speech. Write only the words for the learner inside speech."
     )
     system += (
         "\nPreserve the named subject in the latest question, especially in mixed-language turns. "
@@ -165,6 +244,11 @@ def teach(client, data, language, style, *, plain=False):
         "Check that your example describes that exact subject. Omit precise quantities unless essential to the question. If unsure, ask a precise clarifying question. "
         "When asked 'Do you know why?', answer the underlying question directly."
     )
+    if language == "hi-IN":
+        system += (
+            "\nGive the complete spoken explanation in everyday Hindi in Devanagari, "
+            "even if the learner uses English keywords. Explain technical terms in simple Hindi."
+        )
     messages = [{"role": "system", "content": system}]
     phase = data.get("teachBack")
     if phase == "first":
@@ -199,9 +283,10 @@ def teach(client, data, language, style, *, plain=False):
         'Use keys "action", "speech", "topic", "thread", "memory". Include a concise thread in every turn.'
     )
     if plain:
+        reply_language = {"en-IN":"English only", "hi-IN":"everyday Hindi in Devanagari"}.get(language, language)
         messages[0]["content"] = (
             "You are Ripple, a spoken tutor. Answer the latest question in "
-            + ("English only" if language == "en-IN" else language)
+            + reply_language
             + ". Use a concrete example or a helpful hint. Answer in the requested depth and connect follow-ups to the current example. "
             "Return only words to speak. No JSON, Markdown, role labels or stage directions."
         )
@@ -237,7 +322,7 @@ def teach(client, data, language, style, *, plain=False):
             "answer": turn["speech"],
             "mastered": False,
         }
-    if studio_id():
+    if studio_id() or os.getenv("SARVAM_API_KEY"):
         turn["signature"] = lesson_signature(turn["speech"])
     return turn
 
@@ -255,16 +340,13 @@ def synthesise(client, data, language):
         if data.get("preview") is True:
             text = CONFIG["samples"][language]
         else:
-            lesson = data.get("lesson")
-            signature = data.get("signature")
-            if (not isinstance(lesson, str) or not 0 < len(lesson) <= 2000
-                    or not isinstance(signature, str) or not signature.isascii()
-                    or not hmac.compare_digest(lesson_signature(lesson), signature)
-                    or data["speech"] not in lesson):
+            if not verified_reply(data):
                 raise StudyError("Start a new lesson to hear this voice.")
             text = data["speech"].strip()
     else:
         text = MARKUP.sub("", data["speech"]).strip()
+    if FIELD_BOUNDARY.search(text):
+        raise StudyError("Please request another explanation.")
     if not text or len(text) + len(cue) > 500:
         raise ValueError("Please shorten the clip.")
     pace = 0.85 if data.get("pace") == 0.85 else 1.0
@@ -396,7 +478,16 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
         self.wfile.flush()
         if hasattr(self, "trace_data") and self.trace_data.get('op') != 'feedback':
-            publish(self.trace_data, result, self.trace_start, status)
+            trace_result = result
+            if self.trace_data.get("op") == "speak" and self.trace_data.get("trace"):
+                # Only authored tutor text is traced. Never log raw TTS requests,
+                # arbitrary previews, audio, signatures, or a client-supplied answer.
+                data = self.trace_data
+                if not data.get("preview") and not data.get("intro") and os.getenv("SARVAM_API_KEY"):
+                    answer = verified_reply(data)
+                    if answer:
+                        trace_result = dict(result, answer=answer)
+            publish(self.trace_data, trace_result, self.trace_start, status)
 
     def do_GET(self):
         self.reply(200, {"studio": bool(studio_id())})
