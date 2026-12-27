@@ -11,7 +11,7 @@ export function t(text){
 export async function loadLabels(code){
   if(code==='en-IN')return {}
   if(!translations.has(code)){
-    const response=await fetch('/locales/'+code+'.json?v=1')
+    const response=await fetch('/locales/'+code+'.json?v=2')
     if(!response.ok)throw Error('Missing language')
     translations.set(code,await response.json())
   }

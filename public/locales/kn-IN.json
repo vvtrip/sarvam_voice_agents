@@ -244,5 +244,7 @@
   "Choose a language": "ಭಾಷೆ ಆರಿಸಿ",
   "Saving": "ಉಳಿಸಲಾಗುತ್ತಿದೆ",
   "AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End & send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.": "ಸರ್ವಮ್‌ನ ಇತ್ತೀಚಿನ TTS ಮಾದರಿಯಿಂದ AI ಭಾಷಣ. ಪಾಠದ ಸನ್ನಿವೇಶ ಮತ್ತು ಆಡಿಯೊ ಸಂಸ್ಕರಣೆಗಾಗಿ ಸರ್ವಮ್‌ಗೆ ಹೋಗುತ್ತವೆ. ನಿಮ್ಮ ರೆಕಾರ್ಡಿಂಗ್ ಅನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡುವ ಮೊದಲು ಕೊನೆಗೊಳಿಸಿ ಮತ್ತು ಕಳುಹಿಸು ಮೈಕ್ರೊಫೋನ್ ಅನ್ನು ಆಫ್ ಮಾಡುತ್ತದೆ. ನಿಮ್ಮ ಪ್ರಯತ್ನಗಳು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಯುತ್ತವೆ. ಭವಿಷ್ಯದ ವಿಮರ್ಶೆಗಳು ಅಭ್ಯಾಸ ಪ್ರಶ್ನೆ ಮತ್ತು ಅದರ ಉತ್ತರವನ್ನು ಒಳಗೊಂಡಿರಬಹುದು.",
-  "Saving…": "ಉಳಿಸಲಾಗುತ್ತಿದೆ…"
+  "Saving…": "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+  "Finish lesson": "ಪಾಠ ಮುಗಿಸಿ",
+  "Lesson complete": "ಪಾಠ ಮುಗಿದಿದೆ"
 }

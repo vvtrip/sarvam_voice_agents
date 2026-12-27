@@ -244,5 +244,7 @@
   "English": "ஆங்கிலம்",
   "Saving": "சேமிக்கிறது",
   "AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End & send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.": "சர்வமின் சமீபத்திய TTS மாதிரியிலிருந்து AI பேச்சு. பாடம் சூழல் மற்றும் ஆடியோ செயலாக்கத்திற்கு சர்வத்திற்கு செல்கின்றன. பதிவேற்றுவதற்கு முன் உங்கள் பதிவை பதிவேற்றுவது மற்றும் அனுப்புவது ஒலிவாங்கியை அணைக்கிறது. உங்கள் முயற்சிகள் இந்தச் சாதனத்தில் இருக்கும். எதிர்கால மதிப்பாய்வுகளில் பயிற்சி கேள்வி மற்றும் அதன் பதில் ஆகியவை அடங்கும்.",
-  "Saving…": "சேமிக்கிறது…"
+  "Saving…": "சேமிக்கிறது…",
+  "Finish lesson": "பாடத்தை முடிக்கவும்",
+  "Lesson complete": "பாடம் முடிந்தது"
 }

@@ -12,7 +12,7 @@ Ask a question, interrupt the explanation and try explaining it back. Ripple lis
 
 ## Choose a language
 
-On every page load, choose your language in its own script. Ripple highlights your previous choice. The short spoken walkthrough shows how to ask, finish recording and follow up. Tap the globe to switch languages, or open **How to use Ripple** for a replay. Save or cancel changes in the gear menu. Voice feedback and privacy have separate buttons below the lesson.
+On every page load, choose your language in its own script. Ripple highlights your previous choice. The short spoken walkthrough shows how to ask, finish recording and follow up. Tap the globe to switch languages, or open **How to use Ripple** for a replay. Save or cancel changes in the gear menu. Privacy has its own button below the lesson. Choose **Finish lesson** to review the transcript and optionally rate individual spoken replies.
 
 Ripple serves interface translations as static JSON files from public/locales. Sarvam Translate helped prepare these files during development. Language changes use the saved text directly. The first introduction for a language and speaker requests speech. Ripple caches that fixed recording on the device if browser storage is available. Shuffle uses the local deck and requests more topics on demand.
 
@@ -170,7 +170,7 @@ When server-side tracing is enabled, new typed questions, spoken transcripts and
 
 ### Collect beta observations
 
-After a spoken reply, open Voice settings, rate the opening clip, and tap **Save feedback**. Learners can choose whether to submit. Each entry contains the rating, speech request ID, voice settings and timing. The creator can review the batch before sharing it with Sarvam.
+Choose **Finish lesson** to stop the tutor and keep the transcript on screen. Expand **Feedback** under a spoken reply, rate its opening clip and tap **Save feedback**. **New topic** clears the transcript and its ratings from the screen. Submitting a rating is optional. Each entry contains the rating, speech request ID, voice settings and timing. The creator can review the batch before sharing it with Sarvam.
 
 Create a private LangSmith dataset named after the project followed by ` - Voice feedback`. Set `LANGSMITH_FEEDBACK_DATASET` to its ID on the server. To export ratings, load the same LangSmith environment variables in your local shell and run `python scripts/export_feedback.py`. The resulting private CSV is ignored by Git.
 

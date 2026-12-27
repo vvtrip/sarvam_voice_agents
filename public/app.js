@@ -1,12 +1,12 @@
 import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
 
-import {studyPage,showPassage,clearPassage} from './study.mjs?v=4'
+import {studyPage,showPassage,clearPassage} from './study.mjs?v=5'
 
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
 const input=$('input')
 const player=new Audio()
-import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=1'
+import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=2'
 // Keep a shuffled offline deck so a slow network never blocks Shuffle.
 const offlineTopics=[
   'How do airplanes stay up?','Why does popcorn pop?','Why does metal feel colder than wood?',
@@ -199,6 +199,7 @@ function state(label,hint=''){
   ui('hint').textContent=t(hint)
 }
 function idle(){
+  if(finished)return state('Lesson complete')
   if(voice)state('Recording','Tap End & send to submit your question')
   else state('Voice tutor ready',document.body.classList.contains('session')?'Tap the mic or type a follow-up':'')
 }
@@ -229,6 +230,7 @@ function bubble(role,content){
   item.textContent=content
   ui('turns').append(item)
   ui('turns').scrollTop=ui('turns').scrollHeight
+  return item
 }
 function cancel(){
   if(document.body.classList.contains('speaking') && lessonThread.turns){
@@ -273,10 +275,14 @@ function failed(id,error){
   if(id!==ticket)return
   state('Paused',error.message==='Failed to fetch'?'Check your internet connection and try again.':error.message)
 }
-let lastSample
+// Keep each receipt paired with the reply that actually started playing.
+const heardReplies=new Map()
+let latestReply
+let finished=false
 let timings={}
 let latestSignature
 async function say(speech,id,language=saved.language,speaker=currentVoice(),trace=startTrace()){
+  const reply=latestReply
   const started=performance.now()
   const tone=speaker===studioVoice?'natural':delivery()
   const proof=speaker===studioVoice?{lesson:speech,signature:latestSignature}:{}
@@ -325,7 +331,9 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
     tail=prepare(0)
     await playing
     if(id!==ticket)return
-    lastSample={receipt:result.receipt,language,speaker,tone,speed:saved.pace,wait:Math.round(performance.now()-started),length:opening.length}
+    if(reply)heardReplies.set(reply,{
+      receipt:result.receipt,language,speed:saved.pace,wait:Math.max(1,Math.round(performance.now()-started))
+    })
     document.body.classList.add('speaking')
     state('Speaking','Tap the mic to interrupt and start recording')
   }catch(e){
@@ -453,7 +461,7 @@ function remember(card){
   persist()
 }
 async function ask(text,asrMs=0,trace=startTrace()){
-  if(voice)return
+  if(voice || finished)return
   if(!text.trim())return
   const id=cancel()
   openingQuestion ||= text.trim().slice(0,600)
@@ -476,7 +484,8 @@ async function ask(text,asrMs=0,trace=startTrace()){
     timings.thinkMs=Math.round(performance.now()-thoughtStart)
     latest=turn.speech
     latestSignature=turn.signature
-    bubble('assistant',latest)
+    latestReply=bubble('assistant',latest)
+    ui('finish').disabled=false
     if(stage && challenge.topic && turn.memory){
       turn.memory.concept=challenge.topic
       // A hinted answer is progress. Check independent recall tomorrow.
@@ -587,6 +596,7 @@ async function startVoice(){
   }
 }
 ui('mic').onclick=()=>{
+  if(finished)return
   if(voice?.capturing)return voice.finish()
   if(!voice){
     cancel()
@@ -595,8 +605,39 @@ ui('mic').onclick=()=>{
 }
 ui('end').onclick=()=>voice?.finish()
 window.addEventListener('pagehide',endVoice)
+function setFinished(value){
+  finished=value
+  document.body.classList.toggle('finished',value)
+  ui('finish').hidden=value
+  ui('new').hidden=!value
+  ui('depth').hidden=value
+  ui('replay').hidden=value
+  $('.controls').hidden=value
+  $('.dock').hidden=value
+}
+
+ui('finish').onclick=()=>{
+  if(finished||!latestReply)return
+  endVoice()
+  setFinished(true)
+  idle()
+  ui('teachBack').hidden=true
+  for(const [reply,clip] of heardReplies)attachRating(reply,clip)
+  const lastRating=ui('turns').querySelector('.turn-feedback:last-child summary')
+  const focusTarget=lastRating||ui('new')
+  focusTarget.focus({preventScroll:true})
+  ui('turns').scrollTop=ui('turns').scrollHeight
+}
+
 function reset(){
   endVoice()
+  setFinished(false)
+  ui('finish').disabled=true
+  ui('replay').disabled=true
+  latestReply=undefined
+  heardReplies.clear()
+  input.value=''
+  input.oninput()
   passage=''
   clearPassage()
   history=[]
@@ -613,10 +654,12 @@ function reset(){
   ui('turns').replaceChildren()
   ui('lesson').hidden=true
   document.body.classList.remove('session')
+  idle()
   page=0
   displayCards()
 }
 ui('exampleLesson').onclick=()=>ask(t('Why does food cook faster in a pressure cooker?'))
+ui('finish').disabled=true
 ui('replay').disabled=true
 ui('replay').onclick=()=>{if(latest)say(latest,cancel())}
 ui('home').onclick=ui('new').onclick=reset
@@ -686,57 +729,55 @@ ui('settings').onclick=()=>{
   }
 }
 ui('privacy').onclick=()=>modal('Voice & privacy',`<p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End &amp; send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.</p>`)
-ui('feedback').onclick=()=>{
-  modal('Voice feedback','')
-  if(lastSample){
-    const clip=lastSample
-    const {language,speed,wait}=clip
-    const test=document.createElement('section')
-    test.innerHTML='<small>Save your rating privately with Ripple’s creator. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
-    localise(test)
-    test.querySelector('p').textContent=languages[language]+' · '+speed+'×'
-    const message=document.createElement('small')
-    message.setAttribute('role','status')
-    if(clip.saved){
-      message.textContent=t('Thanks! Saved for the next batch.')
-    }else if(!clip.receipt){
-      message.textContent=t('Feedback unavailable for this clip.')
-    }else{
-      const select=document.createElement('select')
-      select.setAttribute('aria-label',t('Rate the opening voice clip'))
-      select.add(new Option(t('Rate the opening clip…'),''))
-      for(const label of ['Clear and natural','Awkward pauses','Pronunciation issue','Too fast']){
-        select.add(new Option(t(label),label))
-      }
-      const save=document.createElement('button')
-      save.disabled=true
-      save.textContent=t('Save feedback')
-      select.onchange=e=>{
-        e.stopPropagation()
-        save.disabled=!select.value
-      }
-      save.onclick=async()=>{
-        save.disabled=select.disabled=true
-        message.textContent=t('Saving…')
-        try{
-          const response=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({op:'feedback',receipt:clip.receipt,rating:select.value,speed,wait_ms:wait})})
-          if(!response.ok || !(await response.json()).saved)throw Error('Save failed')
-          clip.saved=true
-          message.textContent=t('Thanks! Saved for the next batch.')
-          save.remove()
-          select.remove()
-        }catch{
-          save.disabled=select.disabled=false
-          message.textContent=t('Could not save. Try again or rate a new reply.')
-        }
-      }
-      test.append(select,save)
+function attachRating(reply,clip){
+  const {language,speed,wait}=clip
+  const rating=document.createElement('details')
+  rating.className='turn-feedback'
+  rating.innerHTML='<summary>Feedback</summary><small>Save your rating privately with Ripple’s creator. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
+  localise(rating)
+  rating.querySelector('p').textContent=languages[language]+' · '+speed+'×'
+  const message=document.createElement('small')
+  message.setAttribute('role','status')
+  const summary=rating.querySelector('summary')
+  if(!clip.receipt){
+    message.textContent=t('Feedback unavailable for this clip.')
+  }else{
+    const select=document.createElement('select')
+    select.setAttribute('aria-label',t('Rate the opening voice clip'))
+    select.add(new Option(t('Rate the opening clip…'),''))
+    for(const label of ['Clear and natural','Awkward pauses','Pronunciation issue','Too fast']){
+      select.add(new Option(t(label),label))
     }
-    test.append(message)
-    ui('panel').append(test)
+    const save=document.createElement('button')
+    save.disabled=true
+    save.textContent=t('Save feedback')
+    select.onchange=()=>{
+      save.disabled=!select.value
+    }
+    save.onclick=async()=>{
+      if(save.disabled||!select.value)return
+      save.disabled=select.disabled=true
+      message.textContent=t('Saving…')
+      try{
+        const response=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({op:'feedback',receipt:clip.receipt,rating:select.value,speed,wait_ms:wait})})
+        if(!response.ok || !(await response.json()).saved)throw Error('Save failed')
+        summary.textContent=t('Thanks! Saved for the next batch.')
+        rating.classList.add('saved')
+        select.remove()
+        save.remove()
+        message.remove()
+        rating.open=false
+        summary.focus({preventScroll:true})
+      }catch{
+        save.disabled=select.disabled=false
+        message.textContent=t('Could not save. Try again or rate a new reply.')
+      }
+    }
+    rating.append(select,save)
   }
-  else ui('panel').textContent=t('Hear a tutor reply before rating it.')
+  rating.append(message)
+  reply.after(rating)
 }
 ui('library').onclick=()=>{
   modal('My learning','<p>Saved on this device. Pick a concept to practise it.</p>')
@@ -850,7 +891,7 @@ async function selectLanguage(code,preferences=null){
       clearPassage()
       showPassage(passage,source,languages,code)
     }
-    if(challenge)showChallenge()
+    if(challenge && !finished)showChallenge()
   }
   displayCards()
   if(dialog.open)showGuide(true)
@@ -873,6 +914,12 @@ function applyLanguage(){
   ui('end').textContent=t('End & send')
   ui('close').setAttribute('aria-label',t('Close'))
   ui('teachBack').setAttribute('aria-label',t('Teach it back'))
+  for(const rating of ui('turns').querySelectorAll('.turn-feedback')){
+    localise(rating)
+    if(rating.classList.contains('saved')){
+      rating.querySelector('summary').textContent=t('Thanks! Saved for the next batch.')
+    }
+  }
   ui('sourceNote').querySelector('small').textContent=t('Tap a sentence or translate the whole passage.')
   ui('mic').title=t('Start voice conversation')
   ui('mic').setAttribute('aria-label',ui('mic').title)

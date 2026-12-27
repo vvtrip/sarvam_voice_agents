@@ -244,5 +244,7 @@
   "Crop the photo around a paragraph and retry.": "ਇੱਕ ਪੈਰੇ ਦੇ ਆਲੇ ਦੁਆਲੇ ਫੋਟੋ ਨੂੰ ਕੱਟੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   "Saving": "ਸੇਵ ਕਰ ਰਿਹਾ ਹੈ",
   "AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End & send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.": "ਸਰਵਮ ਦੇ ਨਵੀਨਤਮ ਟੀਟੀਐਸ ਮਾਡਲ ਤੋਂ ਏਆਈ ਭਾਸ਼ਣ। ਪਾਠ ਦੇ ਸੰਦਰਭ ਅਤੇ ਆਡੀਓ ਪ੍ਰੋਸੈਸਿੰਗ ਲਈ ਸਰਵਮ ਨੂੰ ਜਾਂਦੇ ਹਨ। ਅੰਤ ਅਤੇ ਭੇਜੋ ਤੁਹਾਡੀ ਰਿਕਾਰਡਿੰਗ ਅਪਲੋਡ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮਾਈਕ੍ਰੋਫੋਨ ਨੂੰ ਬੰਦ ਕਰ ਦਿੰਦਾ ਹੈ। ਤੁਹਾਡੀਆਂ ਕੋਸ਼ਿਸ਼ਾਂ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਹੀ ਰਹਿਣਗੀਆਂ। ਭਵਿੱਖ ਦੀਆਂ ਸਮੀਖਿਆਵਾਂ ਵਿੱਚ ਅਭਿਆਸ ਪ੍ਰਸ਼ਨ ਅਤੇ ਇਸਦਾ ਜਵਾਬ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ।",
-  "Saving…": "ਸੇਵ ਕਰ ਰਿਹਾ ਹੈ…"
+  "Saving…": "ਸੇਵ ਕਰ ਰਿਹਾ ਹੈ…",
+  "Finish lesson": "ਪਾਠ ਖ਼ਤਮ ਕਰੋ",
+  "Lesson complete": "ਪਾਠ ਪੂਰਾ ਹੋ ਗਿਆ"
 }
