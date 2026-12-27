@@ -60,6 +60,17 @@ class VoiceTests(unittest.TestCase):
             respond(self.client,dict(op="speak",speaker="studio",speech="test",preview=True))
         self.client.voice_cloning.convert.assert_not_called()
 
+    @patch.dict(os.environ, {"SARVAM_TTS_MODEL":"test"})
+    def test_intro_uses_the_local_guide_and_ignores_arbitrary_text(self):
+        for language, copy in CONFIG["welcome"].items():
+            with self.subTest(language=language):
+                respond(self.client, dict(op="speak",language=language,intro=True,speech="untrusted",tone="happy"))
+                params = self.speak.call_args.kwargs
+                self.assertEqual(params["language_code"], language)
+                self.assertEqual(params["text"], " ".join(copy[k] for k in
+                    ("title","purpose","mic","example","send","listen")))
+                self.assertLessEqual(len(params["text"]),500)
+
     def test_rejects_an_unavailable_voice_instead_of_switching(self):
         with self.assertRaises(ValueError):
             respond(self.client, {

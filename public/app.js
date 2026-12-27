@@ -1,12 +1,12 @@
 import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
 
-import {studyPage,showPassage,clearPassage} from './study.mjs?v=2'
+import {studyPage,showPassage,clearPassage} from './study.mjs?v=4'
 
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
 const input=$('input')
 const player=new Audio()
-const languages={'en-IN':'English','hi-IN':'Hindi','mr-IN':'Marathi','ta-IN':'Tamil','te-IN':'Telugu','bn-IN':'Bengali','gu-IN':'Gujarati','kn-IN':'Kannada','ml-IN':'Malayalam','pa-IN':'Punjabi','od-IN':'Odia'}
+import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=1'
 // Keep a shuffled offline deck so a slow network never blocks Shuffle.
 const offlineTopics=[
   'How do airplanes stay up?','Why does popcorn pop?','Why does metal feel colder than wood?',
@@ -63,14 +63,16 @@ function prepareTopics(){
     }
   }).catch(()=>{}).finally(()=>{
     generation=null
-    if(language!==saved.language)prepareTopics()
   })
 }
 function nextTopics(){
   const blocked=new Set(recentTopics.map(keyFor))
   const next=[]
   while(next.length<4){
-    if(!available.length && !localDeck.length)localDeck=randomOrder(offlineTopics)
+    if(!available.length && !localDeck.length){
+      const deck=saved.language==='en-IN'?offlineTopics:offlineTopics.map(q=>t(q))
+      localDeck=randomOrder(deck)
+    }
     const question=available.pop() || localDeck.pop()
     const key=keyFor(question)
     if(!key || blocked.has(key))continue
@@ -81,18 +83,18 @@ function nextTopics(){
   activeTopics=next
   recentTopics=[...recentTopics,...next].slice(-24)
   localStorage.setItem(topicCache,JSON.stringify(recentTopics))
-  prepareTopics()
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)prepareTopics()})
 let page=0, voice=null, pending, history=[], reviewed=false, latest='', ticket=0
 
-const {cast,personalities,samples}=await fetch('/voices.json?v=2').then(response=>response.json())
+const {cast,personalities,samples,welcome}=await fetch('/voices.json?v=3').then(response=>response.json())
+const languages=Object.fromEntries(Object.entries(welcome).map(([key,entry])=>[key,entry.name]))
+if(!Object.hasOwn(languages,saved.language))saved.language='en-IN'
 const studioVoice='studio'
 const studioName='Vaibhav'
 let studioAvailable=false
 fetch('/api/tutor').then(response=>response.json()).then(config=>{
   studioAvailable=config.studio===true
-  if(ui('speaker'))showVoices()
+  if(ui('speaker') && draft)showVoices()
   else updateCast()
 }).catch(()=>{})
 saved.voices ||= {}
@@ -101,17 +103,18 @@ saved.tone ||= 'auto'
 const speeds=[0.5,0.75,0.85,1,1.1,1.25,1.5,1.75,2]
 const sample=new Audio()
 let previewRequest
-function currentVoice(){
-  const options=cast[saved.language] || cast['en-IN']
-  const preferred=saved.voices[saved.language]
+let draft
+function currentVoice(preferences=saved){
+  const options=cast[preferences.language] || cast['en-IN']
+  const preferred=preferences.voices[preferences.language]
   if(preferred===studioVoice && studioAvailable)return preferred
   if(preferred && options.includes(preferred))return preferred
-  return saved.language==='en-IN' ? options[1] : options[0]
+  return preferences.language==='en-IN' ? options[1] : options[0]
 }
-function setRate(audio){
+function setRate(audio,rate=saved.pace){
   audio.preservesPitch=true
-  audio.defaultPlaybackRate=saved.pace
-  audio.playbackRate=saved.pace
+  audio.defaultPlaybackRate=rate
+  audio.playbackRate=rate
 }
 function changeSpeed(rate){
   saved.pace=rate
@@ -121,38 +124,38 @@ function changeSpeed(rate){
   if(ui('pace'))ui('pace').value=rate
   persist()
 }
-function delivery(){
-  if(saved.tone!=='auto')return saved.tone
-  return ['storyteller','host'].includes(saved.persona)?'happy':'natural'
+function delivery(preferences=saved){
+  if(preferences.tone!=='auto')return preferences.tone
+  return ['storyteller','host'].includes(preferences.persona)?'happy':'natural'
 }
 function stopSample(){
   previewRequest?.abort()
   previewRequest=null
   sample.pause()
-  if(ui('preview'))ui('preview').textContent='▶ Preview voice'
+  if(ui('preview'))ui('preview').textContent='▶ '+t('Preview voice')
 }
 async function previewVoice(){
   if(previewRequest)return stopSample()
   if(!player.paused)cancel()
   const request=new AbortController()
   previewRequest=request
-  ui('preview').textContent='Stop preview'
-  ui('message').textContent='Preparing a sample…'
+  ui('preview').textContent=t('Stop preview')
+  ui('message').textContent=t('Preparing a sample…')
   try{
     const response=await fetch('/api/tutor',{method:'POST',signal:request.signal,
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({op:'speak',preview:true,speech:samples[saved.language],language:saved.language,speaker:currentVoice(),tone:delivery()})})
+      body:JSON.stringify({op:'speak',preview:true,speech:samples[draft.language],language:draft.language,speaker:currentVoice(draft),tone:delivery(draft)})})
     const result=await response.json()
     if(request!==previewRequest)return
-    if(!result.audio)throw new Error(result.error||'Try another voice.')
+    if(!result.audio)throw new Error(t('Try another voice.'))
     sample.src='data:audio/wav;base64,'+result.audio
-    setRate(sample)
+    setRate(sample,draft.pace)
     await sample.play()
     ui('message').textContent=''
   }catch(error){
     if(request!==previewRequest)return
     stopSample()
-    ui('message').textContent=error.message
+    ui('message').textContent=t('Try another voice.')
   }
 }
 sample.onended=stopSample
@@ -163,22 +166,24 @@ function updateCast(){
 }
 function showVoices(){
   ui('speaker').replaceChildren()
-  if(studioAvailable)ui('speaker').add(new Option(studioName+' · Content Studio clone',studioVoice))
-  for(const id of cast[saved.language] || cast['en-IN']){
+  if(studioAvailable)ui('speaker').add(new Option(studioName+' · '+t('Content Studio clone'),studioVoice))
+  for(const id of cast[draft.language] || cast['en-IN']){
     const [name,lang,...parts]=id.split('_')
-    const label=name[0].toUpperCase()+name.slice(1)+' · '+parts.join(' ')
+    const description=parts.join(' ')
+    const suffix=t(description)
+    const label=name[0].toUpperCase()+name.slice(1)+(saved.language==='en-IN'||suffix!==description?' · '+suffix:'')
     ui('speaker').add(new Option(label,id))
   }
-  ui('speaker').value=currentVoice()
-  updateCast()
-  ui('tone').closest('label').hidden=currentVoice()===studioVoice
-  ui('styleDetail').textContent=personalities[saved.persona].detail
+  ui('speaker').value=currentVoice(draft)
+  ui('tone').closest('label').hidden=currentVoice(draft)===studioVoice
+  ui('styleDetail').textContent=t(personalities[draft.persona].detail)
 }
 function setupVoice(){
-  for(const [id,style] of Object.entries(personalities))ui('persona').add(new Option(style.name,id))
+  for(const [id,style] of Object.entries(personalities))ui('persona').add(new Option(t(style.name),id))
   for(const speed of speeds)ui('pace').add(new Option(speed+'×',speed))
-  ui('persona').value=saved.persona
-  ui('tone').value=saved.tone
+  ui('persona').value=draft.persona
+  ui('tone').value=draft.tone
+  ui('preview').textContent='▶ '+t('Preview voice')
   ui('preview').onclick=previewVoice
   showVoices()
 }
@@ -190,8 +195,8 @@ updateCast()
 function persist(){localStorage.setItem('ripple-v1',JSON.stringify(saved))}
 function state(label,hint=''){
   ui('state').parentElement.classList.toggle('ready',label==='Voice tutor ready')
-  ui('state').textContent=label
-  ui('hint').textContent=hint
+  ui('state').textContent=t(label)
+  ui('hint').textContent=t(hint)
 }
 function idle(){
   if(voice)state('Recording','Tap End & send to submit your question')
@@ -199,19 +204,24 @@ function idle(){
 }
 function displayCards(){
   ui('cards').replaceChildren()
-  const due=saved.remember && saved.cards.find(c=>c.due<=Date.now())
+  const due=saved.remember && saved.cards.find(c=>(c.language||'en-IN')===saved.language && c.due<=Date.now())
   if(!activeTopics.length)nextTopics()
   activeTopics.forEach((question,i)=>{
     const button=document.createElement('button')
     button.innerHTML='<svg viewBox="0 0 56 48" fill="none" stroke="#1a2245" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+illustrations[i]+'</svg><span>'+icon('up')+'</span>'
     const review=i===0&&due&&page===0
-    button.append(review?'Revisit: '+due.concept:question)
+    button.append(review?t('Revisit')+' · '+due.concept:question)
     button.lang=review?'':saved.language
-    button.onclick=()=>ask(review?'Quiz me on '+due.concept:button.textContent)
+    button.onclick=()=>ask(review?t('Quiz me')+' · '+due.concept:button.textContent)
     ui('cards').append(button)
   })
 }
-ui('shuffle').onclick=()=>{page++;nextTopics();displayCards()}
+ui('shuffle').onclick=()=>{
+  page++
+  nextTopics()
+  displayCards()
+  prepareTopics()
+}
 function bubble(role,content){
   history.push({role,content})
   const item=document.createElement('div')
@@ -239,7 +249,7 @@ let passage=''
 ui('study').onclick=()=>studyPage({modal,languages,language:saved.language,start(text,source){
   passage=text
   showPassage(text,source,languages,saved.language)
-  ask('Explain the main idea of the selected passage in simple words with one example.')
+  ask(t('Explain the main idea of the selected passage in simple words with one example.'))
 }})
 const depthSelect=ui('depth')
 depthSelect.value=saved.depth||'auto'
@@ -256,7 +266,7 @@ async function api(op,params){
   const response=await fetch('/api/tutor',{method:'POST',signal:pending.signal,
     headers:{'Content-Type':'application/json'},body:JSON.stringify({op,language:saved.language,persona:saved.persona,...params})})
   const data=await response.json()
-  if(!response.ok)throw new Error(data.error||'Service busy. Try again.')
+  if(!response.ok)throw new Error(saved.language==='en-IN' && data.error?data.error:t('Please try again.'))
   return data
 }
 function failed(id,error){
@@ -319,7 +329,7 @@ async function say(speech,id,language=saved.language,speaker=currentVoice(),trac
     document.body.classList.add('speaking')
     state('Speaking','Tap the mic to interrupt and start recording')
   }catch(e){
-    if(id===ticket)state('Voice paused','Tap Replay to hear this answer. '+(e.name==='NotAllowedError'?'':e.message))
+    if(id===ticket)state('Voice paused','Tap Replay to hear this answer.')
   }
 }
 // Keep both learner attempts tied to the question they answered, even if
@@ -334,17 +344,19 @@ function showChallenge(){
     stage===0?'Tell Ripple how it works. Speak or type below.':
     stage===1?'Use the hint to explain it one more time.':'Compare the two explanations you gave.'
   ui('beginChallenge').textContent=stage<0?'Start':stage===2?'Compare':'Exit'
+  localise(bar,true)
 }
 function showChecks(area,checks){
   const table=document.createElement('table')
   table.className='ideas'
   table.innerHTML='<caption>Ideas in your explanation</caption><thead><tr><th>Idea</th><th>First</th><th>Second</th></tr></thead>'
+  localise(table)
   for(const check of checks){
     const row=table.insertRow()
     row.insertCell().textContent=check.idea
     for(const label of check.labels){
       const cell=row.insertCell()
-      cell.textContent=label[0].toUpperCase()+label.slice(1)
+      cell.textContent=t(label[0].toUpperCase()+label.slice(1))
       cell.className=label
     }
   }
@@ -355,7 +367,7 @@ function comparison(item,parent=ui('panel')){
   area.className='comparison'
   for(const [i,label] of ['First try','Second try'].entries()){
     const heading=document.createElement('h3')
-    heading.textContent=label
+    heading.textContent=t(label)
     const body=document.createElement('p')
     body.textContent=item.attempts[i]
     area.append(heading,body)
@@ -376,7 +388,7 @@ function compareAttempts(){
   status.setAttribute('role','status')
   area.prepend(status)
   async function check(){
-    status.textContent='Checking the same two ideas in both attempts…'
+    status.textContent=t('Checking the same two ideas in both attempts…')
     try{
       const response=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({op:'assess',attempts:item.attempts,reference:item.reference,language:item.language})})
@@ -391,7 +403,7 @@ function compareAttempts(){
         persist()
       }
     }catch{
-      status.textContent='Idea check unavailable. You can still compare both attempts below.'
+      status.textContent=t('Idea check unavailable. You can still compare both attempts below.')
     }
   }
   check()
@@ -400,7 +412,7 @@ ui('beginChallenge').onclick=()=>{
   if(challenge?.attempts.length===2)return compareAttempts()
   if(challenge){
     challenge=null
-    input.placeholder='Ask by voice or type here…'
+    input.placeholder=t('Ask by voice or type here…')
     showChallenge()
     return
   }
@@ -409,7 +421,7 @@ ui('beginChallenge').onclick=()=>{
   idle()
   challenge={reference:latest,language:saved.language,topic:latestConcept||history.find(turn=>turn.role==='user')?.content.slice(0,80)||'Lesson',attempts:[]}
   showChallenge()
-  input.placeholder='Explain it in your own words…'
+  input.placeholder=t('Explain it in your own words…')
 }
 let latestConcept=''
 function updateChallenge(turn,text,stage){
@@ -430,14 +442,14 @@ function updateChallenge(turn,text,stage){
       compareAttempts()
     }
   }else if(challenge?.attempts.length===2)challenge=null
-  input.placeholder=challenge?.attempts.length===1?'Explain it again with the hint…':'Ask by voice or type here…'
+  input.placeholder=t(challenge?.attempts.length===1?'Explain it again with the hint…':'Ask by voice or type here…')
   showChallenge()
 }
 function remember(card){
   if(!saved.remember||!card||!['question','concept','answer'].every(k=>typeof card[k]==='string'&&card[k].trim()))return
   const days=card.mastered===true?5:1
   const comparison=saved.cards.find(c=>c.concept===card.concept)?.comparison
-  saved.cards=[{comparison,concept:card.concept.slice(0,80),question:card.question.slice(0,220),answer:card.answer.slice(0,220),due:Date.now()+days*86400000},...saved.cards.filter(c=>c.concept!==card.concept)].slice(0,60)
+  saved.cards=[{language:saved.language,comparison,concept:card.concept.slice(0,80),question:card.question.slice(0,220),answer:card.answer.slice(0,220),due:Date.now()+days*86400000},...saved.cards.filter(c=>c.concept!==card.concept)].slice(0,60)
   persist()
 }
 async function ask(text,asrMs=0,trace=startTrace()){
@@ -485,7 +497,7 @@ function endVoice(){
   ui('levels').hidden=true
   ui('mic').disabled=false
   document.body.classList.remove('live','recording')
-  ui('mic').setAttribute('aria-label','Record a question')
+  ui('mic').setAttribute('aria-label',t('Record a question'))
   idle()
 }
 
@@ -524,7 +536,7 @@ async function submitRecording(clips){
     const transcript=[]
     const trace=startTrace()
     for(const [i,audio] of clips.entries()){
-      state('Transcribing',clips.length===1?'Reading your question…':'Transcribing part '+(i+1)+' of '+clips.length)
+      state('Transcribing',clips.length===1?'Reading your question…':t('Transcribing')+' '+(i+1)+' / '+clips.length)
       const result=await api('listen',{audio,trace:{...trace,first:i===0,last:false}})
       if(id!==ticket)return
       if(result.text?.trim())transcript.push(result.text.trim())
@@ -560,7 +572,7 @@ async function startVoice(){
       showLevel(0)
       ui('levels').hidden=false
       ui('mic').disabled=false
-      ui('mic').setAttribute('aria-label','End and send recording')
+      ui('mic').setAttribute('aria-label',t('End and send recording'))
       state('Recording','Pause as long as you need. Tap End & send when finished.')
     },submitRecording,showLevel,inputProblem)
     if(voice===v)v.record()
@@ -596,7 +608,7 @@ function reset(){
   latestConcept=''
   ui('teachBack').hidden=true
   ui('beginChallenge').disabled=false
-  input.placeholder='Ask by voice or type here…'
+  input.placeholder=t('Ask by voice or type here…')
   reviewed=false
   ui('turns').replaceChildren()
   ui('lesson').hidden=true
@@ -604,7 +616,7 @@ function reset(){
   page=0
   displayCards()
 }
-ui('exampleLesson').onclick=()=>ask('Why does food cook faster in a pressure cooker?')
+ui('exampleLesson').onclick=()=>ask(t('Why does food cook faster in a pressure cooker?'))
 ui('replay').disabled=true
 ui('replay').onclick=()=>{if(latest)say(latest,cancel())}
 ui('home').onclick=ui('new').onclick=reset
@@ -621,13 +633,16 @@ $('form').onsubmit=e=>{
   input.oninput()
 }
 function modal(title,html){
-  ui('heading').textContent=title
+  ui('heading').textContent=t(title)
+  ui('panel').removeAttribute('aria-busy')
   ui('panel').innerHTML=html
+  localise(ui('panel'))
   ui('panel').onchange=null
-  $('dialog').showModal()
+  if(!$('dialog').open)$('dialog').showModal()
 }
 ui('close').onclick=()=>$('dialog').close()
 ui('settings').onclick=()=>{
+  draft={...saved,voices:{...saved.voices}}
   modal('Voice settings',`<div class="voice-grid">
 <label>Language<select id="lang"></select></label>
 <label>Speed<select id="pace"></select></label>
@@ -639,48 +654,81 @@ ui('settings').onclick=()=>{
 <button id="preview">▶ Preview voice</button>
 <small id="message" role="status"></small>
 <label><input type="checkbox" id="remember"> Remember concepts on this device</label>
-<details><summary>Voice &amp; privacy</summary><p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End &amp; send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.</p></details>`)
+<div class="actions"><button id="discard">Cancel</button><button class="primary" id="saveVoice">Save changes</button></div>`)
   setupVoice()
+  for(const [key,label] of Object.entries(languages))ui('lang').add(new Option(label,key))
+  ui('lang').value=draft.language
+  ui('pace').value=draft.pace
+  ui('remember').checked=draft.remember
+  ui('panel').onchange=event=>{
+    stopSample()
+    if(event.target.id==='speaker')draft.voices[draft.language]=ui('speaker').value
+    draft.language=ui('lang').value
+    draft.persona=ui('persona').value
+    draft.tone=ui('tone').value
+    draft.pace=Number(ui('pace').value)
+    draft.remember=ui('remember').checked
+    ui('message').textContent=''
+    showVoices()
+  }
+  ui('discard').onclick=()=>$('dialog').close()
+  ui('saveVoice').onclick=()=>{
+    const switched=saved.language!==draft.language
+    if(switched){
+      if(voice || document.body.classList.contains('session'))endVoice()
+      selectLanguage(draft.language,draft)
+    }else{
+      commitPreferences(draft)
+      $('dialog').close()
+      updateCast()
+      displayCards()
+    }
+  }
+}
+ui('privacy').onclick=()=>modal('Voice & privacy',`<p>AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End &amp; send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.</p>`)
+ui('feedback').onclick=()=>{
+  modal('Voice feedback','')
   if(lastSample){
     const clip=lastSample
     const {language,speed,wait}=clip
     const test=document.createElement('section')
-    test.innerHTML='<h2>Voice feedback</h2><small>Save your rating privately with Ripple’s creator. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
-    test.querySelector('p').textContent=language+' · '+speed+'× · Last turn in milliseconds: '+(timings.asrMs?'transcription '+timings.asrMs+' · ':'')+'thinking '+(timings.thinkMs||0)+' · voice to playback '+wait
+    test.innerHTML='<small>Save your rating privately with Ripple’s creator. The creator may share ratings, voice settings, request ID and timing with Sarvam in a batch. No audio or lesson text is included.</small><p></p>'
+    localise(test)
+    test.querySelector('p').textContent=languages[language]+' · '+speed+'×'
     const message=document.createElement('small')
     message.setAttribute('role','status')
     if(clip.saved){
-      message.textContent='Thanks! Saved for the next batch.'
+      message.textContent=t('Thanks! Saved for the next batch.')
     }else if(!clip.receipt){
-      message.textContent='Feedback unavailable for this clip.'
+      message.textContent=t('Feedback unavailable for this clip.')
     }else{
       const select=document.createElement('select')
-      select.setAttribute('aria-label','Rate the opening voice clip')
-      select.add(new Option('Rate the opening clip…',''))
+      select.setAttribute('aria-label',t('Rate the opening voice clip'))
+      select.add(new Option(t('Rate the opening clip…'),''))
       for(const label of ['Clear and natural','Awkward pauses','Pronunciation issue','Too fast']){
-        select.add(new Option(label,label))
+        select.add(new Option(t(label),label))
       }
       const save=document.createElement('button')
       save.disabled=true
-      save.textContent='Save feedback'
+      save.textContent=t('Save feedback')
       select.onchange=e=>{
         e.stopPropagation()
         save.disabled=!select.value
       }
       save.onclick=async()=>{
         save.disabled=select.disabled=true
-        message.textContent='Saving…'
+        message.textContent=t('Saving…')
         try{
           const response=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({op:'feedback',receipt:clip.receipt,rating:select.value,speed,wait_ms:wait})})
           if(!response.ok || !(await response.json()).saved)throw Error('Save failed')
           clip.saved=true
-          message.textContent='Thanks! Saved for the next batch.'
+          message.textContent=t('Thanks! Saved for the next batch.')
           save.remove()
           select.remove()
         }catch{
           save.disabled=select.disabled=false
-          message.textContent='Could not save. Try again or rate a new reply.'
+          message.textContent=t('Could not save. Try again or rate a new reply.')
         }
       }
       test.append(select,save)
@@ -688,44 +736,24 @@ ui('settings').onclick=()=>{
     test.append(message)
     ui('panel').append(test)
   }
-  for(const [key,label] of Object.entries(languages))ui('lang').add(new Option(label,key))
-  ui('lang').value=saved.language
-  ui('pace').value=saved.pace
-  ui('remember').checked=saved.remember
-  ui('panel').onchange=event=>{
-    stopSample()
-    if(event.target.id==='speaker')saved.voices[saved.language]=ui('speaker').value
-    if(saved.language!==ui('lang').value){
-      available=[]
-      activeTopics=[]
-    }
-    saved.language=ui('lang').value
-    saved.persona=ui('persona').value
-    saved.tone=ui('tone').value
-    showVoices()
-    ui('message').textContent='Saved on this device'
-    changeSpeed(Number(ui('pace').value))
-    saved.remember=ui('remember').checked
-    displayCards()
-    persist()
-  }
+  else ui('panel').textContent=t('Hear a tutor reply before rating it.')
 }
 ui('library').onclick=()=>{
   modal('My learning','<p>Saved on this device. Pick a concept to practise it.</p>')
-  if(!saved.cards.length)ui('panel').append('Your first learning card will appear here as you explore a topic.')
+  if(!saved.cards.length)ui('panel').append(t('Your first learning card will appear here as you explore a topic.'))
   for(const card of saved.cards){
     const button=document.createElement('button')
-    button.textContent=card.concept+' · '+(card.due<=Date.now()?'Review now':new Date(card.due).toLocaleDateString('en-IN'))
+    button.textContent=card.concept+' · '+(card.due<=Date.now()?t('Review now'):new Date(card.due).toLocaleDateString(saved.language))
     button.onclick=()=>{
       $('dialog').close()
       reset()
-      ask('Ask me this practice question without revealing the answer: '+card.question)
+      ask(t('Quiz me')+' · '+card.concept)
     }
     ui('panel').append(button)
     if(card.comparison?.attempts?.length===2){
       const details=document.createElement('details')
       const caption=document.createElement('summary')
-      caption.textContent='See both attempts'
+      caption.textContent=t('See both attempts')
       details.append(caption)
       ui('panel').append(details)
       comparison(card.comparison,details)
@@ -733,9 +761,9 @@ ui('library').onclick=()=>{
   }
   if(saved.cards.length){
     const clear=document.createElement('button')
-    clear.textContent='Clear saved concepts'
+    clear.textContent=t('Clear saved concepts')
     clear.onclick=()=>{
-      if(!confirm('Delete all learning cards on this browser?'))return
+      if(!confirm(t('Delete all learning cards on this browser?')))return
       saved.cards=[]
       persist()
       displayCards()
@@ -744,4 +772,198 @@ ui('library').onclick=()=>{
     ui('panel').append(clear)
   }
 }
-displayCards()
+const dialog=$('dialog')
+let introRequest
+const narration=new Audio()
+function silenceIntro(){
+  introRequest?.abort()
+  introRequest=undefined
+  narration.pause()
+  narration.onended=null
+  dialog.classList.remove('narrating')
+  if(ui('listenIntro'))ui('listenIntro').textContent=welcome[saved.language].replay
+}
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return
+  choosing++
+  silenceIntro()
+  dialog.classList.remove('welcome')
+  dialog.scrollTop=0
+  draft=undefined
+  if(!activeTopics.length && !document.body.classList.contains('session'))displayCards()
+})
+window.addEventListener('pagehide',silenceIntro)
+
+function chooseLanguage(){
+  if(voice || document.body.classList.contains('session'))endVoice()
+  silenceIntro()
+  dialog.classList.add('welcome')
+  modal(welcome[saved.language].choose,'<div class="choices"></div>')
+  const choices=ui('panel').querySelector('.choices')
+  for(const [code,copy] of Object.entries(welcome)){
+    const button=document.createElement('button')
+    button.lang=code
+    button.textContent=copy.name
+    button.setAttribute('aria-pressed',String(saved.language===code))
+    button.onclick=()=>selectLanguage(code)
+    choices.append(button)
+  }
+  dialog.scrollTop=0
+  choices.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+}
+
+let choosing=0
+function commitPreferences({voices,persona,tone,pace,remember}){
+  Object.assign(saved,{voices,persona,tone,remember})
+  changeSpeed(pace)
+}
+
+async function selectLanguage(code,preferences=null){
+  silenceIntro()
+  const attempt=++choosing
+  ui('panel').setAttribute('aria-busy','true')
+  const previous=saved.language
+  let labels
+  try{labels=await loadLabels(code)}
+  catch{
+    if(attempt===choosing && dialog.open){
+      chooseLanguage()
+      ui('panel').append(t('Check your internet connection and try again.'))
+    }
+    return
+  }
+  if(attempt!==choosing||!dialog.open)return
+  ui('panel').removeAttribute('aria-busy')
+  useLabels(labels)
+  saved.language=code
+  if(preferences)commitPreferences(preferences)
+  else persist()
+  applyLanguage()
+  if(previous!==code){
+    available=[]
+    activeTopics=[]
+    localDeck=[]
+    page=0
+    reviewed=false
+    if(passage){
+      const source=ui('original').lang
+      clearPassage()
+      showPassage(passage,source,languages,code)
+    }
+    if(challenge)showChallenge()
+  }
+  displayCards()
+  if(dialog.open)showGuide(true)
+}
+
+function applyLanguage(){
+  const copy=welcome[saved.language]
+  document.documentElement.lang=saved.language.replace('od-IN','or-IN')
+  document.title='Ripple · '+copy.question
+  for(const root of [$('header'),ui('lesson').querySelector('.row'),$('.controls'),$('.dock'),ui('suggestions').querySelector('.row'),$('.demo-actions'),$('footer')]){
+    localise(root)
+  }
+  const heading=$('h1')
+  if(!heading.dataset.english)heading.dataset.english=heading.innerHTML
+  if(saved.language==='en-IN')heading.innerHTML=heading.dataset.english
+  else heading.textContent=copy.question
+  ui('currentLanguage').textContent=copy.name
+  ui('language').setAttribute('aria-label',t('Change language')+' · '+copy.name)
+  ui('shuffle').lastChild.textContent=copy.shuffle
+  ui('end').textContent=t('End & send')
+  ui('close').setAttribute('aria-label',t('Close'))
+  ui('teachBack').setAttribute('aria-label',t('Teach it back'))
+  ui('sourceNote').querySelector('small').textContent=t('Tap a sentence or translate the whole passage.')
+  ui('mic').title=t('Start voice conversation')
+  ui('mic').setAttribute('aria-label',ui('mic').title)
+  input.placeholder=t(challenge?.attempts.length===1?'Explain it again with the hint…':challenge?'Explain it in your own words…':'Ask by voice or type here…')
+  updateCast()
+  idle()
+}
+
+// Only the fixed public introduction can be cached. Lesson and mic audio stay out.
+async function welcomeAudio(language,speaker,signal){
+  const key='/guide-audio/v1/'+language+'/'+encodeURIComponent(speaker)
+  let cache
+  try{
+    cache=await caches.open('ripple-guides-v1')
+    const stored=await cache.match(key)
+    if(stored)return stored.text()
+  }catch{/* Some private browsers disable Cache Storage. */}
+  const response=await fetch('/api/tutor',{method:'POST',signal,
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({op:'speak',intro:true,language,speech:'intro',speaker})})
+  const result=await response.json()
+  if(!response.ok||!result.audio)throw Error('No audio')
+  cache?.put(key,new Response(result.audio)).catch(()=>{})
+  return result.audio
+}
+
+function showGuide(play=false){
+  const code=saved.language, copy=welcome[code]
+  silenceIntro()
+  dialog.classList.add('welcome')
+  modal(copy.title,`<p class="introLead"></p>
+  <ol class="walkthrough">
+    <li><span data-step="mic"></span><div></div></li>
+    <li><span data-step="send"></span><div></div></li>
+    <li><span data-step="volume"></span><div></div></li>
+  </ol>
+  <small id="audioHint" role="status"></small>
+  <button id="listenIntro"></button>
+  <button id="startLesson" class="primary"></button>
+  <button id="chooseAgain"></button>`)
+  ui('panel').querySelector('.introLead').textContent=copy.purpose
+  ui('panel').querySelectorAll('[data-step]').forEach((badge,i)=>{
+    badge.innerHTML=icon(['mic','arrow','volume'][i])
+    badge.nextElementSibling.textContent=[copy.mic,copy.send,copy.listen][i]
+    if(i===0){
+      const example=document.createElement('small')
+      example.textContent='“'+copy.example+'”'
+      badge.nextElementSibling.append(example)
+    }
+  })
+  ui('chooseAgain').textContent=copy.choose
+  ui('chooseAgain').onclick=chooseLanguage
+  ui('startLesson').textContent=copy.start
+  ui('startLesson').onclick=()=>{silenceIntro();dialog.close()}
+  const listen=ui('listenIntro')
+  listen.textContent=t('Play introduction')
+  listen.onclick=async()=>{
+    if(introRequest)return silenceIntro()
+    const controller=new AbortController()
+    introRequest=controller
+    listen.textContent=copy.stop
+    ui('audioHint').textContent=t('Loading audio…')
+    try{
+      const audio=await welcomeAudio(code,currentVoice(),controller.signal)
+      if(controller.signal.aborted)return
+      narration.src='data:audio/wav;base64,'+audio
+      narration.onended=silenceIntro
+      await narration.play()
+      if(controller.signal.aborted)return
+      ui('audioHint').textContent=''
+      dialog.classList.add('narrating')
+    }catch(e){
+      if(controller.signal.aborted)return
+      silenceIntro()
+      ui('audioHint').textContent=t(e.name==='NotAllowedError'?'Tap to listen':'Please try again.')
+    }
+  }
+  dialog.scrollTop=0
+  ui('startLesson').focus({preventScroll:true})
+  if(play)listen.click()
+}
+
+ui('language').onclick=chooseLanguage
+ui('guide').onclick=()=>{
+  if(voice || !player.paused)endVoice()
+  showGuide()
+}
+window.addEventListener('pageshow',event=>{
+  if(event.persisted)chooseLanguage()
+})
+
+try{useLabels(await loadLabels(saved.language))}catch{saved.language='en-IN'}
+applyLanguage()
+chooseLanguage()

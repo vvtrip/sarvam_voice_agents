@@ -246,7 +246,11 @@ def synthesise(client, data, language):
     speaker = selected_voice(data, language)
     tone = data.get("tone")
     cue = f"<{tone}>" if tone in ("happy", "confused", "whisper") else ""
-    if speaker == CLONE:
+    if data.get("intro") is True:
+        guide = CONFIG["welcome"][language]
+        text = " ".join(guide[key] for key in ("title", "purpose", "mic", "example", "send", "listen"))
+        cue = ""
+    elif speaker == CLONE:
         cue = ""
         if data.get("preview") is True:
             text = CONFIG["samples"][language]

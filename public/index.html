@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#faf9f5">
 <title>Ripple — Your voice tutor</title>
-<link rel="stylesheet" href="/style.css?v=14">
-<script defer src="/art.js?v=14"></script>
+<link rel="stylesheet" href="/style.css?v=17">
+<script defer src="/art.js?v=16"></script>
 <script defer src="/voice.js?v=5"></script>
-<script type="module" src="/app.js?v=15"></script>
+<script type="module" src="/app.js?v=18"></script>
 </head>
 <body>
 <header>
 <button class="brand" id="home" aria-label="Ripple home"><span class="mark"><i></i><i></i><i></i><i></i><i></i></span>Ripple</button>
 <nav>
-<button id="library"><span data-icon="book"></span>My learning</button>
+<button id="language" aria-label="Change language"><span data-icon="globe"></span><span id="currentLanguage"></span></button>
+<button id="library" aria-label="My learning"><span data-icon="book"></span><span class="nav-label">My learning</span></button>
 <button id="settings" aria-label="Voice settings"><span data-icon="gear"></span></button>
 </nav>
 </header>
@@ -55,6 +56,11 @@
 <div id="cards"></div>
 <div class="demo-actions"><button id="exampleLesson">Try the pressure cooker lesson</button><a href="/demo.mp4" target="_blank" rel="noopener"><span data-icon="play"></span>Watch demo <small>1:15</small></a></div>
 </section>
+<footer>
+<button id="guide"><span data-icon="guide"></span>How to use Ripple</button>
+<button id="feedback"><span data-icon="feedback"></span>Feedback</button>
+<button id="privacy">Voice &amp; privacy</button>
+</footer>
 </main>
 <dialog aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close"><span data-icon="close"></span></button></div>
 <div id="panel"></div></dialog>

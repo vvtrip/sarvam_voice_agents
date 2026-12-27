@@ -8,7 +8,7 @@ const deck=src.slice(src.indexOf('const offlineTopics'),src.indexOf('let page=0'
 const storage=new Map()
 
 function openDeck(fetch){
-  return vm.runInNewContext(deck+'\nnextTopics();({nextTopics,get cards(){return activeTopics},get ready(){return generation}})',{
+  return vm.runInNewContext(deck+'\nnextTopics();({nextTopics,prepareTopics,get cards(){return activeTopics},get ready(){return generation}})',{
     fetch,document:{hidden:false,body:{classList:{contains:()=>false}},addEventListener(){}},
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
   })
@@ -28,6 +28,8 @@ test('shuffle avoids the last 24 titles, even after a reload offline',()=>{
 test('generated questions are used on shuffle and saved for the next visit',async()=>{
   const questions=Array.from({length:8},(_,i)=>'Question about discovery '+i+'?')
   const deck=openDeck(async()=>({ok:true,json:async()=>({questions})}))
+  assert.equal(deck.ready,undefined)
+  deck.prepareTopics()
   await deck.ready
   deck.nextTopics()
   assert.ok(deck.cards.every(q=>questions.includes(q)))

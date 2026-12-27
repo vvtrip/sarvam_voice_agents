@@ -9,7 +9,7 @@ function lesson(remember){
   const part=src.slice(src.indexOf('let challenge=null'),src.indexOf('async function ask('))
   const widgets={}
   const saved={remember,cards:[]}
-  const env={saved,ui:key=>widgets[key]??={},input:{},idle(){},cancel(){},latest:'Ready',
+  const env={saved,t:value=>value,localise(){},ui:key=>widgets[key]??={},input:{},idle(){},cancel(){},latest:'Ready',
     voice:null,history:[],persist(){},document:{createElement:()=>({append(){}})}}
   const run=vm.runInNewContext(part+
     '\n({start:()=>ui("beginChallenge").onclick(),updateChallenge,remember,get state(){return challenge},compare:()=>{}})',

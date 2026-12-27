@@ -1,3 +1,4 @@
+import {t} from './i18n.mjs?v=1'
 const byId=id=>document.getElementById(id)
 
 async function snapshot(file){
@@ -23,7 +24,7 @@ export function studyPage({modal,languages,language,start}){
   modal('Learn from a page',`
     <p>Choose one page without personal details. Sarvam reads the photo. Check the text before using it.</p>
     <label>Page language<select id="source"></select></label>
-    <label>Photo of your page<input id="photo" type="file" accept="image/*"></label>
+    <label>Photo of your page<input id="photo" type="file" hidden accept="image/*"><button id="choosePhoto" type="button">Select a photo</button></label>
     <p id="scanState" role="status">Or paste a passage below.</p>
     <label>Lesson passage<textarea id="excerpt" rows="6" placeholder="Paste a paragraph, or select part of the scanned text…"></textarea></label>
     <small id="count"></small>
@@ -37,19 +38,20 @@ export function studyPage({modal,languages,language,start}){
   }
   function count(){
     const n=selected().length
-    byId('count').textContent=n>1000?'Highlight a shorter section or trim to 1,000 characters.':n+' / 1,000 characters'
+    byId('count').textContent=n>1000?t('Highlight a shorter section or trim to 1,000 characters.'):n+' / 1,000'
     button.disabled=!n||n>1000||field.disabled
   }
   for(const event of ['input','select','keyup','pointerup'])field.addEventListener(event,count)
   const controller=new AbortController()
   dialog.addEventListener('close',()=>controller.abort(),{once:true})
   const photo=byId('photo')
+  byId('choosePhoto').onclick=()=>photo.click()
   photo.onchange=async()=>{
     const file=photo.files[0]
     if(!file)return
     const status=byId('scanState')
-    status.textContent='Reading your page…'
-    photo.disabled=field.disabled=source.disabled=true
+    status.textContent=t('Reading your page…')
+    byId('choosePhoto').disabled=photo.disabled=field.disabled=source.disabled=true
     count()
     try{
       const image=await snapshot(file)
@@ -58,12 +60,12 @@ export function studyPage({modal,languages,language,start}){
       const result=await response.json()
       if(!response.ok)throw Error(result.error)
       field.value=result.text
-      status.textContent='Check the scan. Highlight a passage to study just that part.'
+      status.textContent=t('Check the scan. Highlight a passage to study just that part.')
     }catch{
-      status.textContent='Couldn’t read the page. Try a clearer photo or paste text below.'
+      status.textContent=t('Couldn’t read the page. Try a clearer photo or paste text below.')
     }finally{
       photo.value=''
-      photo.disabled=field.disabled=source.disabled=false
+      byId('choosePhoto').disabled=photo.disabled=field.disabled=source.disabled=false
       if(!controller.signal.aborted)count()
     }
   }
@@ -75,9 +77,39 @@ export function studyPage({modal,languages,language,start}){
   }
 }
 
-let translation
+// Only retain translations in memory for the open passage, including pending requests.
+export function translationsForLesson(request){
+  const cache=new Map()
+  return function translate(passage,source,target){
+    const key=JSON.stringify([source,target,passage.trim()])
+    if(!cache.has(key)){
+      const pending=request(passage.trim(),source,target).catch(error=>{
+        cache.delete(key)
+        throw error
+      })
+      if(cache.size>=64)cache.delete(cache.keys().next().value)
+      cache.set(key,pending)
+    }
+    return cache.get(key)
+  }
+}
+
+let lookup,passageRequest
+function createLookup(){
+  passageRequest=new AbortController()
+  const signal=passageRequest.signal
+  return translationsForLesson(async (passage,source,target)=>{
+    const response=await fetch('/api/tutor',{method:'POST',signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'translate',passage,source,target})})
+    const result=await response.json()
+    if(!response.ok || !result.text)throw Error()
+    return result.text
+  })
+}
+
 export function clearPassage(){
-  translation?.abort()
+  passageRequest?.abort()
+  lookup=undefined
   byId('sourceNote').hidden=true
   byId('sourceNote').open=false
   byId('original').replaceChildren()
@@ -89,6 +121,10 @@ export function clearPassage(){
 export function showPassage(text,source,languages,language){
   const note=byId('sourceNote'), original=byId('original'), output=byId('translated')
   const target=byId('target'), action=byId('translate')
+  lookup ||= createLookup()
+  const current=lookup
+  let selection=0
+  original.replaceChildren()
   target.replaceChildren()
   for(const [code,label] of Object.entries(languages)){
     if(source!==code && (code==='en-IN'||source==='en-IN'))target.add(new Option(label,code))
@@ -96,36 +132,32 @@ export function showPassage(text,source,languages,language){
   if(source==='en-IN')target.value=language==='en-IN'?'hi-IN':language
   note.hidden=false
   note.open=true
-  note.querySelector('summary').textContent='Lesson passage · '+languages[source]
+  note.querySelector('summary').textContent=t('Lesson passage')+' · '+languages[source]
   original.lang=source
   function clear(){
-    translation?.abort()
+    selection++
     output.hidden=true
     output.textContent=''
     original.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
-    action.textContent='Translate all'
+    action.textContent=t('Translate all')
   }
   clear()
   async function translate(sentence){
     clear()
-    const request=new AbortController()
-    translation=request
+    const turn=selection
     sentence?.setAttribute('aria-pressed','true')
-    action.textContent=sentence?'Translate all':'Translate again'
+    action.textContent=sentence?t('Translate all'):t('Translate again')
     output.hidden=false
     output.lang=target.value
-    output.textContent='Translating…'
+    output.textContent=t('Translating…')
     try{
-      const response=await fetch('/api/tutor',{method:'POST',signal:request.signal,
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'translate',
-          passage:sentence?.textContent||text,source,target:target.value})})
-      const result=await response.json()
-      if(!request.signal.aborted)output.textContent=response.ok?result.text:'Translation unavailable. Try another sentence.'
+      const result=await current(sentence?.textContent||text,source,target.value)
+      if(current===lookup && turn===selection)output.textContent=result
     }catch{
-      if(!request.signal.aborted)output.textContent='Translation unavailable. Try again.'
+      if(current===lookup && turn===selection)output.textContent=t('Translation unavailable. Try again.')
     }
   }
-  const segments=new Intl.Segmenter(source,{granularity:'sentence'}).segment(text)
+  const segments=new Intl.Segmenter(source.replace("od-IN","or-IN"),{granularity:'sentence'}).segment(text)
   for(const {segment} of segments){
     const sentence=document.createElement('button')
     sentence.type='button'

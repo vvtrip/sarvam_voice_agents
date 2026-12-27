@@ -10,6 +10,12 @@ The video replays an actual lesson through the speech and tutor APIs. It uses sy
 
 Ask a question, interrupt the explanation and try explaining it back. Ripple listens to your reasoning, gives a hint when you get stuck and saves a practice question you can revisit later. Run it in Chrome on a phone or desktop. You can also type every turn.
 
+## Choose a language
+
+On every page load, choose your language in its own script. Ripple highlights your previous choice. The short spoken walkthrough shows how to ask, finish recording and follow up. Tap the globe to switch languages, or open **How to use Ripple** for a replay. Save or cancel changes in the gear menu. Voice feedback and privacy have separate buttons below the lesson.
+
+Ripple serves interface translations as static JSON files from public/locales. Sarvam Translate helped prepare these files during development. Language changes use the saved text directly. The first introduction for a language and speaker requests speech. Ripple caches that fixed recording on the device if browser storage is available. Shuffle uses the local deck and requests more topics on demand.
+
 ## Try a lesson in 60 seconds
 
 1. Tap the **mic** and allow access. Ask **“Why does food cook faster in a pressure cooker?”** Watch the waveform and timer. Pause to think, then tap **End & send**.
@@ -55,7 +61,7 @@ Ripple combines voice, language and document processing. All calls run on the Py
 | Task | Sarvam model | What Ripple uses it for |
 | --- | --- | --- |
 | Compare attempts | Sarvam Prism · `sarvam-prism` | Sarvam 105B proposes two claims from the last explanation. Prism classifies both attempts against each claim. Confidence below 0.6 displays as unclear. If the check fails, the transcript and spoken feedback remain available. |
-| Read bilingually | Mayura · `mayura:v1` | Translate one sentence or the passage between English and an Indian language. Changing the reading language leaves the teaching voice alone. |
+| Read bilingually | Mayura · `mayura:v1` | Translate a sentence or the passage on demand between English and an Indian language. Repeat requests for the same text and language pair share an in-memory result for the current passage, up to 64 entries. Changing the reading language leaves the teaching voice alone. |
 | Read a page | Document AI · Sarvam Vision | Parses a photo into editable text blocks for the learner to select. |
 | Recognise speech | Saaras v3 · `saaras:v3` | Transcribes a recorded question, including mixed-language speech. Typed questions skip this step. |
 | Teach and assess | Sarvam 105B · `sarvam-105b` | Chooses a teaching action, writes the spoken answer and proposes a practice card. |
