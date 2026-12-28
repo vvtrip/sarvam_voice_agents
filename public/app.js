@@ -1,13 +1,13 @@
-import {newNote,editNote,listNotes} from './notes.mjs'
+import {newNote,editNote,listNotes} from './notes.mjs?v=2'
 import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
 
-import {studyPage,showPassage,clearPassage} from './study.mjs?v=6'
+import {studyPage,showPassage,clearPassage} from './study.mjs?v=7'
 
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
 const input=$('input')
 const player=new Audio()
-import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=3'
+import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=4'
 // Keep a shuffled offline deck so a slow network never blocks Shuffle.
 const offlineTopics=[
   'How do airplanes stay up?','Why does popcorn pop?','Why does metal feel colder than wood?',
@@ -87,7 +87,7 @@ function nextTopics(){
 }
 let page=0, voice=null, pending, history=[], reviewed=false, latest='', ticket=0
 
-const {cast,personalities,samples,welcome}=await fetch('/voices.json?v=3').then(response=>response.json())
+const {cast,personalities,samples,welcome}=await fetch('/voices.json?v=4').then(response=>response.json())
 const languages=Object.fromEntries(Object.entries(welcome).map(([key,entry])=>[key,entry.name]))
 if(!Object.hasOwn(languages,saved.language))saved.language='en-IN'
 const studioVoice='studio'
@@ -210,7 +210,7 @@ function displayCards(){
   if(!activeTopics.length)nextTopics()
   activeTopics.forEach((question,i)=>{
     const button=document.createElement('button')
-    button.innerHTML='<svg viewBox="0 0 56 48" fill="none" stroke="#1a2245" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+illustrations[i]+'</svg><span>'+icon('up')+'</span>'
+    button.innerHTML='<svg viewBox="0 0 56 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+illustrations[i]+'</svg><span>'+icon('up')+'</span>'
     const review=i===0&&due&&page===0
     button.append(review?t('Revisit')+' · '+due.concept:question)
     button.lang=review?'':saved.language
@@ -927,6 +927,10 @@ function applyLanguage(){
   ui('language').setAttribute('aria-label',t('Change language')+' · '+copy.name)
   ui('shuffle').lastChild.textContent=copy.shuffle
   ui('end').textContent=t('End & send')
+  for(const button of document.querySelectorAll('.theme-switch')){
+    button.title=t('Dark mode')
+    button.setAttribute('aria-label',button.title)
+  }
   ui('close').setAttribute('aria-label',t('Close'))
   ui('teachBack').setAttribute('aria-label',t('Teach it back'))
   for(const rating of ui('turns').querySelectorAll('.turn-feedback')){

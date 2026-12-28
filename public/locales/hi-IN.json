@@ -260,5 +260,6 @@
   "Recording ready. Tap Transcribe to send it.": "रिकॉर्डिंग तैयार है। भेजने के लिए ‘लिखित रूप पाएँ’ दबाएँ।",
   "Review your note before saving.": "सहेजने से पहले अपना नोट जाँचें।",
   "Could not save. Check browser storage.": "नोट सहेजा नहीं गया। ब्राउज़र की जगह जाँचें।",
-  "Write what you learned or record up to 30 seconds. Transcribe sends audio to Sarvam Dictate. Notes are saved only on this device.": "आपने जो सीखा, उसे लिखें या 30 सेकंड तक बोलें। लिखित रूप पाने के लिए ऑडियो सर्वम डिक्टेट को भेजा जाएगा। नोट सिर्फ़ इस डिवाइस पर सहेजे जाएँगे।"
+  "Write what you learned or record up to 30 seconds. Transcribe sends audio to Sarvam Dictate. Notes are saved only on this device.": "आपने जो सीखा, उसे लिखें या 30 सेकंड तक बोलें। लिखित रूप पाने के लिए ऑडियो सर्वम डिक्टेट को भेजा जाएगा। नोट सिर्फ़ इस डिवाइस पर सहेजे जाएँगे।",
+  "Dark mode": "डार्क मोड"
 }

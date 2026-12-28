@@ -1,4 +1,4 @@
-import {t} from './i18n.mjs?v=3'
+import {t} from './i18n.mjs?v=4'
 const byId=id=>document.getElementById(id)
 
 async function snapshot(file){

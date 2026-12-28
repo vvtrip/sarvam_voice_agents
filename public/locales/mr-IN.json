@@ -260,5 +260,6 @@
   "Recording ready. Tap Transcribe to send it.": "रेकॉर्डिंग तयार आहे. पाठवण्यासाठी मजकूर मिळवा दाबा.",
   "Review your note before saving.": "जतन करण्यापूर्वी नोंद तपासा.",
   "Could not save. Check browser storage.": "नोंद जतन झाली नाही. ब्राउझरमधील जागा तपासा.",
-  "Write what you learned or record up to 30 seconds. Transcribe sends audio to Sarvam Dictate. Notes are saved only on this device.": "शिकलेलं लिहा किंवा ३० सेकंदांपर्यंत बोला. मजकूर मिळवा दाबल्यावर आवाज सर्वम डिक्टेटकडे जाईल. नोंदी याच उपकरणावर राहतील."
+  "Write what you learned or record up to 30 seconds. Transcribe sends audio to Sarvam Dictate. Notes are saved only on this device.": "शिकलेलं लिहा किंवा ३० सेकंदांपर्यंत बोला. मजकूर मिळवा दाबल्यावर आवाज सर्वम डिक्टेटकडे जाईल. नोंदी याच उपकरणावर राहतील.",
+  "Dark mode": "गडद मोड"
 }
