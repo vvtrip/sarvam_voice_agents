@@ -1,12 +1,13 @@
+import {newNote,editNote,listNotes} from './notes.mjs'
 import {advanceLesson,lessonContext,clipsFor} from './lesson.mjs'
 
-import {studyPage,showPassage,clearPassage} from './study.mjs?v=5'
+import {studyPage,showPassage,clearPassage} from './study.mjs?v=6'
 
 const $=selector=>document.querySelector(selector)
 const ui=(id)=>document.getElementById(id)
 const input=$('input')
 const player=new Audio()
-import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=2'
+import {t,localise,loadLabels,useLabels} from './i18n.mjs?v=3'
 // Keep a shuffled offline deck so a slow network never blocks Shuffle.
 const offlineTopics=[
   'How do airplanes stay up?','Why does popcorn pop?','Why does metal feel colder than wood?',
@@ -610,11 +611,19 @@ ui('mic').onclick=()=>{
 }
 ui('end').onclick=()=>voice?.finish()
 window.addEventListener('pagehide',endVoice)
+let lessonNote
+ui('lessonNote').onclick=()=>{
+  if(!finished)return
+  lessonNote ||= newNote(saved.language)
+  editNote(lessonNote,modal)
+}
 function setFinished(value){
   finished=value
   document.body.classList.toggle('finished',value)
   ui('finish').hidden=value
   ui('new').hidden=!value
+  ui('lessonNote').hidden=!value
+  if(!value)lessonNote=undefined
   ui('depth').hidden=value
   ui('replay').hidden=value
   $('.controls').hidden=value
@@ -786,7 +795,8 @@ function attachRating(reply,clip){
 }
 ui('library').onclick=()=>{
   modal('My learning','<p>Saved on this device. Pick a concept to practise it.</p>')
-  if(!saved.cards.length)ui('panel').append(t('Your first learning card will appear here as you explore a topic.'))
+  listNotes(ui('panel'),modal)
+  if(!saved.cards.length && !ui('panel').querySelector('.note-entry'))ui('panel').append(t('Your first learning card will appear here as you explore a topic.'))
   for(const card of saved.cards){
     const button=document.createElement('button')
     button.textContent=card.concept+' · '+(card.due<=Date.now()?t('Review now'):new Date(card.due).toLocaleDateString(saved.language))

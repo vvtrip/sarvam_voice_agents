@@ -246,5 +246,19 @@
   "AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End & send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.": "సర్వం యొక్క తాజా TTS మోడల్ నుండి AI ప్రసంగం. పాఠం సందర్భం మరియు ఆడియో ప్రాసెసింగ్ కోసం సర్వమ్‌కు వెళ్తాయి. మీ రికార్డింగ్‌ను అప్‌లోడ్ చేయడానికి ముందు ఎండ్ & సెండ్ మైక్రోఫోన్‌ను ఆఫ్ చేస్తుంది. మీ ప్రయత్నాలు ఈ పరికరంలోనే ఉంటాయి. భవిష్యత్తు సమీక్షలలో సాధన ప్రశ్న మరియు దాని సమాధానం ఉండవచ్చు.",
   "Saving…": "భద్రపరచబడుతోంది…",
   "Finish lesson": "పాఠం ముగించండి",
-  "Lesson complete": "పాఠం పూర్తయింది"
+  "Lesson complete": "పాఠం పూర్తయింది",
+  "My note": "నా నోట్",
+  "My notes": "నా నోట్స్",
+  "My own words": "నా మాటల్లో",
+  "Dictate note": "నోట్ చెప్పండి",
+  "Stop recording": "రికార్డింగ్ ఆపండి",
+  "Record again": "మళ్లీ రికార్డ్ చేయండి",
+  "Transcribe": "వచనంగా మార్చండి",
+  "Save note": "నోట్ సేవ్ చేయండి",
+  "Delete note": "నోట్ తొలగించండి",
+  "Delete this note?": "ఈ నోట్ తొలగించాలా?",
+  "Recording ready. Tap Transcribe to send it.": "రికార్డింగ్ సిద్ధం. పంపడానికి వచనంగా మార్చండి నొక్కండి.",
+  "Review your note before saving.": "సేవ్ చేసే ముందు నోట్ తనిఖీ చేయండి.",
+  "Could not save. Check browser storage.": "సేవ్ కాలేదు. బ్రౌజర్ నిల్వను తనిఖీ చేయండి.",
+  "Write what you learned or record up to 30 seconds. Transcribe sends audio to Sarvam Dictate. Notes are saved only on this device.": "నేర్చుకున్నది రాయండి లేదా 30 సెకన్ల వరకు మాట్లాడండి. వచనంగా మార్చండి నొక్కితే ఆడియో సర్వం డిక్టేట్‌కు వెళుతుంది. నోట్స్ ఈ పరికరంలో మాత్రమే ఉంటాయి."
 }

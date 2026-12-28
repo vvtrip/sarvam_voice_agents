@@ -23,6 +23,10 @@ Ripple serves interface translations as static JSON files from public/locales. S
 3. Tap **Start** beside **Teach it back**. Say “The lid traps steam.” Listen to the hint and explain the link between pressure, boiling point and temperature in a second attempt.
 4. Compare your two explanations, then open **My learning** and choose **See both attempts**. With memory on, Ripple keeps the comparison on this browser and schedules the concept for independent review the next day.
 
+### In your own words
+
+Choose **Finish lesson → My note** and explain what you learned. Type directly, or use **Dictate note → Stop recording → Transcribe**. Recording stops locally at 30 seconds. Only the Transcribe button sends the clip to Sarvam. Review the result and tap **Save note**. Open **My learning → My notes** to edit or delete it. A saved note stays in this browser, separate from practice cards. Dictation audio and note text are excluded from LangSmith.
+
 **Want a surprise?** Tap **Shuffle** to explore a new set of questions. Ripple generates suggestions across 30 subjects and skips the 24 most recent titles on this browser. A local question bank keeps Shuffle available when generation is slow.
 
 ## Teach it back
@@ -68,6 +72,7 @@ Ripple combines voice, language and document processing. All calls run on the Py
 | Recover a failed turn | Sarvam 105B Conversations · `sarvam-105b-conversations` | Answers the same question in plain speech if the main lesson fails validation or encounters a retryable server error. |
 | Generate topics | Sarvam 105B · `sarvam-105b` | Writes eight new questions across eight randomly selected subjects for Shuffle. |
 | Personal voice | Content Studio · Voice Cloning | Plays a fixed sample and lesson replies with a saved voice. The server resolves the studio alias via SARVAM_VOICE_ID. |
+| Dictate a study note | [Sarvam Dictate](https://docs.sarvam.ai/api-reference/dictate/clip) · clip API | One optional 30-second clip with code-mixing and the clean writing preset. Returns editable text. Ordinary lesson questions and assessed attempts continue to use the existing transcription path. |
 | Speak and preview | **Sarvam’s latest TTS model** · `SARVAM_TTS_MODEL` | Voices lesson replies, replays and speaker previews. The server reads the private beta identifier from its environment. |
 
 <details>

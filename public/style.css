@@ -299,3 +299,11 @@ body:not(:lang(en-IN)) h1{font-family:"Segoe UI",sans-serif;line-height:1.32;let
   .turn-feedback select{width:100%}
   #lesson>.row{flex-wrap:wrap;row-gap:6px}
 }
+
+#lessonNote{background:var(--blue);color:white;padding:10px 16px;min-height:44px}
+#panel #noteBody{resize:vertical;max-height:36dvh}
+#panel #noteStatus{margin-bottom:12px}
+#panel #noteSend{color:var(--blue);border-color:var(--blue)}
+#panel #noteDelete{border:0;background:transparent;color:#9c3631}
+#panel button.note-entry{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+#panel section button.note-entry{padding:12px;font-size:15px}

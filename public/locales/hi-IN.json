@@ -246,5 +246,19 @@
   "AI speech from Sarvam’s latest TTS model. Lesson context and audio go to Sarvam for processing. End & send turns off the microphone before uploading your recording. Your attempts stay on this device. Future reviews can include the practice question and its answer.": "सर्वम के नवीनतम टीटीएस मॉडल से एआई स्पीच। पाठ संदर्भ और ऑडियो प्रसंस्करण के लिए सर्वम को जाते हैं। एंड एंड सेंड आपकी रिकॉर्डिंग अपलोड करने से पहले माइक्रोफ़ोन को बंद कर देता है। आपके प्रयास इस डिवाइस पर रहते हैं। भविष्य की समीक्षाओं में अभ्यास प्रश्न और उसका उत्तर शामिल हो सकता है।",
   "Saving…": "सहेजा जा रहा है…",
   "Finish lesson": "पाठ समाप्त करें",
-  "Lesson complete": "पाठ पूरा हुआ"
+  "Lesson complete": "पाठ पूरा हुआ",
+  "My note": "मेरी टिप्पणी",
+  "My notes": "मेरे नोट्स",
+  "My own words": "अपने शब्दों में",
+  "Dictate note": "बोलकर नोट बनाएँ",
+  "Stop recording": "रिकॉर्डिंग रोकें",
+  "Record again": "फिर रिकॉर्ड करें",
+  "Transcribe": "लिखित रूप पाएँ",
+  "Save note": "नोट सहेजें",
+  "Delete note": "नोट हटाएँ",
+  "Delete this note?": "यह नोट हटाएँ?",
+  "Recording ready. Tap Transcribe to send it.": "रिकॉर्डिंग तैयार है। भेजने के लिए ‘लिखित रूप पाएँ’ दबाएँ।",
+  "Review your note before saving.": "सहेजने से पहले अपना नोट जाँचें।",
+  "Could not save. Check browser storage.": "नोट सहेजा नहीं गया। ब्राउज़र की जगह जाँचें।",
+  "Write what you learned or record up to 30 seconds. Transcribe sends audio to Sarvam Dictate. Notes are saved only on this device.": "आपने जो सीखा, उसे लिखें या 30 सेकंड तक बोलें। लिखित रूप पाने के लिए ऑडियो सर्वम डिक्टेट को भेजा जाएगा। नोट सिर्फ़ इस डिवाइस पर सहेजे जाएँगे।"
 }

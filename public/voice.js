@@ -92,7 +92,7 @@ class Conversation {
     this.onStart()
   }
 
-  finish(){
+  finish(clipFrames=750){
     if(!this.capturing)return
     const frames=this.parts.slice(0,this.parts.length-Math.max(0,this.quiet-7))
     const audible=this.peak>.00001
@@ -103,7 +103,7 @@ class Conversation {
     }
     // Break long recordings into short WAVs only after the learner sends them.
     const clips=[]
-    const perClip=Math.ceil(frames.length/Math.ceil(frames.length/750))
+    const perClip=Math.ceil(frames.length/Math.ceil(frames.length/clipFrames))
     for(let offset=0;offset<frames.length;offset+=perClip){
       const part=frames.slice(offset,offset+perClip)
       const samples=new Float32Array(part.length*512)
