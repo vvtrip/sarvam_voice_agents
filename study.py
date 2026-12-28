@@ -1,7 +1,9 @@
-"""Page-based study tools. Keep the provider job identifier on the server."""
+"""Lesson study tools for pages, teach-back and dictated notes."""
 import base64
 import binascii
 import json
+import io
+import wave
 import time
 
 
@@ -98,3 +100,27 @@ def translate(client, data):
     if not result.translated_text:
         raise StudyError("No translation returned. Try a shorter sentence.")
     return {"text": result.translated_text}
+
+
+def dictate(client, data, language):
+    # One mono PCM clip. Reject invalid input before making a billable request.
+    encoded = data.get("audio")
+    if not isinstance(encoded, str) or not 0 < len(encoded) <= 1300000:
+        raise StudyError("Record up to 30 seconds.")
+    try:
+        audio = base64.b64decode(encoded, validate=True)
+        with wave.open(io.BytesIO(audio), "rb") as wav:
+            count = wav.getnframes()
+            if (wav.getframerate() != 16000 or wav.getnchannels() != 1
+                    or wav.getsampwidth() != 2 or not 0 < count <= 30 * 16000
+                    or len(wav.readframes(count)) != count * 2):
+                raise StudyError("Record up to 30 seconds.")
+    except (binascii.Error, ValueError, wave.Error, EOFError) as exc:
+        raise StudyError("Invalid note recording.") from exc
+    result = client.dictate.transcribe(
+        file=("note.wav", audio, "audio/wav"),
+        language_code=language.replace("od-IN","or-IN"),
+        mode="codemix", style={"preset":"clean"},
+        request_options={"max_retries":0},
+    )
+    return {"text": (result.text or result.transcript or "").strip()}

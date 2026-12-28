@@ -14,7 +14,7 @@ from threading import Lock
 
 from sarvamai import SarvamAI
 
-from study import StudyError, scan, excerpt, assess, translate
+from study import StudyError, dictate, scan, excerpt, assess, translate
 from observability import publish, receipt, save_feedback
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -419,9 +419,13 @@ def suggest(client, data, language):
 
 def respond(client, data):
     language = data.get("language", "en-IN")
-    if language not in LANGUAGES:
-        language = "en-IN"
     op = data.get("op")
+    if language not in LANGUAGES:
+        if op == "dictate":
+            raise StudyError("Choose a supported language.")
+        language = "en-IN"
+    if op == "dictate":
+        return dictate(client, data, language)
     if op == "assess":
         return assess(client, data, language)
     if op == "translate":
@@ -477,7 +481,7 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
         self.wfile.flush()
-        if hasattr(self, "trace_data") and self.trace_data.get('op') != 'feedback':
+        if hasattr(self, "trace_data") and self.trace_data.get('op') not in ('feedback','dictate'):
             trace_result = result
             if self.trace_data.get("op") == "speak" and self.trace_data.get("trace"):
                 # Only authored tutor text is traced. Never log raw TTS requests,
