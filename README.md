@@ -4,6 +4,8 @@
 
 **[Watch the 75-second lesson](https://ripple-voice-tutor.vercel.app/demo.mp4)** · [Language test results](docs/language-check.md)
 
+[Watch the full 5-minute feature tour](https://ripple-voice-tutor.vercel.app/ripple-full-tour.mp4) for the narrated walkthrough of onboarding, a spoken lesson, teach-back, voice controls, bilingual reading, notes and review.
+
 [![Ripple lesson replay: can you explain why food cooks faster under pressure?](public/lesson-cover.jpg)](https://ripple-voice-tutor.vercel.app/demo.mp4)
 
 The video replays an actual lesson through the speech and tutor APIs. It uses synthetic voices for the learner and tutor, illustrated screens and abridged replies. To try the same question live, tap **Try the pressure cooker lesson** on the home screen.
